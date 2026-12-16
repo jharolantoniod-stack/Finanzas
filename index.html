@@ -8,281 +8,15 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="FinanzasPareja" />
   <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./styles.css" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23131722'/%3E%3Cpath d='M18 68 L38 48 L54 58 L82 26' stroke='%23089981' stroke-width='8' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='82' cy='26' r='6' fill='%2338bdf8'/%3E%3C/svg%3E" />
   <title>Finanzas de Pareja S/</title>
-
-  <!-- Librería gráfica estilo TradingView -->
   <script src="https://unpkg.com/lightweight-charts@4.2.2/dist/lightweight-charts.standalone.production.js"></script>
-
-  <style>
-    :root {
-      --bg: #0b0e14;
-      --panel: #131722;
-      --panel-2: #1a2030;
-      --border: #2a2e39;
-      --text: #e2e8f0;
-      --muted: #848e9c;
-      --green: #089981;
-      --green-bright: #00e676;
-      --red: #f23645;
-      --blue: #2962ff;
-      --cyan: #38bdf8;
-      --amber: #f59e0b;
-      --purple: #a855f7;
-      --radius: 14px;
-    }
-
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    html, body {
-      margin: 0; padding: 0;
-      background: var(--bg); color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-      overscroll-behavior-y: contain;
-      min-height: 100vh;
-    }
-
-    .tabular { font-variant-numeric: tabular-nums; }
-    .hidden { display: none !important; }
-
-    button { font-family: inherit; border: none; cursor: pointer; background: none; color: inherit; }
-    input, select {
-      font-family: inherit; color: var(--text);
-      background: var(--panel-2); border: 1px solid var(--border);
-      border-radius: 10px; padding: 10px 12px; font-size: 15px; outline: none; width: 100%;
-    }
-    input:focus, select:focus { border-color: var(--cyan); }
-
-    .btn {
-      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      padding: 11px 16px; border-radius: 10px; font-weight: 600; font-size: 14px;
-      transition: transform 0.1s;
-    }
-    .btn:active { transform: scale(0.97); }
-    .btn-primary { background: var(--blue); color: #fff; }
-    .btn-green { background: var(--green); color: #fff; }
-    .btn-red { background: var(--red); color: #fff; }
-    .btn-ghost { background: var(--panel-2); border: 1px solid var(--border); color: var(--text); }
-    .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 8px; }
-
-    /* Login */
-    #login-screen {
-      min-height: 100vh; display: flex; flex-direction: column; justify-content: center; align-items: center;
-      padding: 24px; background: radial-gradient(circle at top, #172033 0%, #0b0e14 65%);
-    }
-    .login-card {
-      width: 100%; max-width: 390px; background: var(--panel);
-      border: 1px solid var(--border); border-radius: 18px; padding: 24px;
-      box-shadow: 0 20px 50px rgba(0,0,0,0.5);
-    }
-    .brand-badge {
-      width: 36px; height: 36px; border-radius: 10px;
-      background: linear-gradient(135deg, var(--green), var(--blue));
-      display: grid; place-items: center; font-weight: 800; font-size: 16px;
-    }
-
-    /* App Shell */
-    #app-shell { max-width: 540px; margin: 0 auto; padding-bottom: 92px; }
-    .topbar {
-      position: sticky; top: 0; z-index: 30;
-      background: rgba(11, 14, 20, 0.92); backdrop-filter: blur(10px);
-      border-bottom: 1px solid var(--border);
-      padding: 10px 14px; display: flex; align-items: center; justify-content: space-between;
-    }
-    .user-pill {
-      display: inline-flex; align-items: center; gap: 6px;
-      background: var(--panel-2); border: 1px solid var(--border);
-      padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
-    }
-    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-
-    .section { padding: 12px 14px 0; }
-    .card {
-      background: var(--panel); border: 1px solid var(--border);
-      border-radius: var(--radius); padding: 14px; margin-bottom: 12px;
-    }
-    .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
-    .kpi-box { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
-    .kpi-label { font-size: 11px; color: var(--muted); text-transform: uppercase; }
-    .kpi-val { font-size: 16px; font-weight: 700; margin-top: 3px; }
-    .badge-up { color: var(--green-bright); background: rgba(0, 230, 118, 0.12); padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; }
-    .badge-down { color: var(--red); background: rgba(242, 54, 69, 0.14); padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; }
-    .badge-flat { color: var(--amber); background: rgba(245, 158, 11, 0.14); padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; }
-
-    .seg-bar {
-      display: flex; background: var(--panel-2); border: 1px solid var(--border);
-      border-radius: 10px; padding: 3px; gap: 3px;
-    }
-    .seg-btn {
-      flex: 1; padding: 7px 6px; border-radius: 7px; font-size: 12px; font-weight: 600;
-      color: var(--muted); text-align: center;
-    }
-    .seg-btn.active { background: var(--blue); color: #fff; }
-
-    /* Charts */
-    .chart-toolbar {
-      display: flex; align-items: center; justify-content: space-between;
-      flex-wrap: wrap; gap: 8px; margin-bottom: 8px;
-    }
-    .pip-group { display: flex; gap: 4px; align-items: center; }
-    .pip-btn {
-      padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: 600;
-      background: var(--panel-2); border: 1px solid var(--border); color: var(--muted);
-    }
-    .pip-btn.active { border-color: var(--cyan); color: var(--cyan); background: rgba(56,189,248,0.12); }
-    .chart-box { width: 100%; position: relative; }
-    .chart-legend-bar {
-      display: flex; justify-content: space-between; align-items: center;
-      font-size: 11px; color: var(--muted); padding: 4px 2px;
-    }
-
-    .sl-header {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 8px 10px; background: var(--panel-2); border-radius: 10px;
-      border: 1px solid var(--border); margin-top: 10px;
-    }
-    .progress-track { width: 100%; height: 6px; background: #0b0e14; border-radius: 99px; overflow: hidden; margin-top: 6px; }
-    .progress-fill { height: 100%; border-radius: 99px; transition: width 0.3s; }
-
-    /* Report / Insights Card */
-    .report-row {
-      display: flex; align-items: flex-start; gap: 10px;
-      padding: 9px 10px; background: var(--panel-2);
-      border: 1px solid var(--border); border-radius: 10px;
-      margin-bottom: 7px; font-size: 12.5px; line-height: 1.4;
-    }
-    .report-row.suggestion {
-      background: rgba(56, 189, 248, 0.08);
-      border-color: rgba(56, 189, 248, 0.35);
-    }
-    .report-icon { font-size: 16px; flex-shrink: 0; margin-top: 1px; }
-
-    /* Donut Chart */
-    .donut-center-wrap {
-      position: relative; width: 170px; height: 170px; margin: 10px auto;
-      display: flex; align-items: center; justify-content: center;
-    }
-    .donut-svg { width: 100%; height: 100%; transform: rotate(-90deg); }
-    .donut-center-text { position: absolute; text-align: center; pointer-events: none; }
-    .cat-row {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 10px; border-radius: 10px; background: var(--panel-2);
-      border: 1px solid transparent; margin-bottom: 7px; cursor: pointer;
-    }
-    .cat-row:active { border-color: var(--cyan); }
-
-    .chip-wrap { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
-    .chip {
-      display: inline-flex; align-items: center; gap: 5px;
-      padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
-      background: var(--panel-2); border: 1px solid var(--border); color: var(--muted);
-    }
-    .chip.active { color: #fff; border-color: currentColor; }
-
-    /* Progressive Day-by-Day List */
-    .day-group { margin-bottom: 14px; }
-    .day-header {
-      display: flex; justify-content: space-between; align-items: center;
-      padding: 6px 8px; background: #0b0e14; border-radius: 8px;
-      font-size: 12px; font-weight: 700; color: var(--cyan); margin-bottom: 6px;
-      border-left: 3px solid var(--cyan);
-    }
-    .tx-item {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 10px; border-radius: 10px; background: var(--panel-2);
-      border: 1px solid var(--border); margin-bottom: 6px; gap: 10px;
-    }
-    .tx-emoji {
-      width: 38px; height: 38px; border-radius: 10px; background: var(--panel);
-      display: grid; place-items: center; font-size: 20px; flex-shrink: 0;
-    }
-
-    /* Bottom Nav */
-    .bottom-nav {
-      position: fixed; bottom: 0; left: 0; right: 0; z-index: 40;
-      background: rgba(19, 23, 34, 0.96); backdrop-filter: blur(12px);
-      border-top: 1px solid var(--border);
-      display: flex; justify-content: space-around; align-items: center;
-      height: 64px; padding-bottom: env(safe-area-inset-bottom);
-      max-width: 540px; margin: 0 auto;
-    }
-    .nav-item {
-      display: flex; flex-direction: column; align-items: center; gap: 2px;
-      font-size: 10px; color: var(--muted); padding: 6px 10px; font-weight: 600;
-    }
-    .nav-item.active { color: var(--cyan); }
-    .nav-icon { font-size: 18px; }
-    .fab {
-      width: 52px; height: 52px; border-radius: 50%;
-      background: linear-gradient(135deg, var(--blue), var(--cyan));
-      color: #fff; font-size: 28px; display: grid; place-items: center;
-      margin-top: -24px; box-shadow: 0 6px 20px rgba(41, 98, 255, 0.5);
-      border: 3px solid var(--bg);
-    }
-
-    /* Modals & Wheel Picker */
-    .modal-backdrop {
-      position: fixed; inset: 0; z-index: 60;
-      background: rgba(0,0,0,0.72); backdrop-filter: blur(4px);
-      display: flex; align-items: flex-end; justify-content: center;
-    }
-    .modal-sheet {
-      width: 100%; max-width: 540px; max-height: 92vh; overflow-y: auto;
-      background: var(--panel); border-top: 1px solid var(--border);
-      border-radius: 20px 20px 0 0; padding: 18px 16px 28px;
-      animation: slideUp 0.18s ease-out;
-    }
-    @keyframes slideUp { from { transform: translateY(30px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
-
-    .wheel-container {
-      position: relative; display: flex; align-items: center; justify-content: center; gap: 4px;
-      background: #0b0e14; border: 1px solid var(--border); border-radius: 14px;
-      padding: 8px 6px; margin: 10px 0; user-select: none;
-    }
-    .wheel-highlight {
-      position: absolute; left: 8px; right: 8px; top: 50%; height: 42px; transform: translateY(-50%);
-      background: rgba(56, 189, 248, 0.1);
-      border-top: 1px solid rgba(56, 189, 248, 0.45);
-      border-bottom: 1px solid rgba(56, 189, 248, 0.45);
-      border-radius: 8px; pointer-events: none;
-    }
-    .wheel-col {
-      height: 126px; width: 42px; overflow-y: scroll; scroll-snap-type: y mandatory;
-      -ms-overflow-style: none; scrollbar-width: none; position: relative; z-index: 2;
-    }
-    .wheel-col::-webkit-scrollbar { display: none; }
-    .wheel-col.cents { width: 32px; }
-    .wheel-pad { height: 42px; }
-    .wheel-digit {
-      height: 42px; display: flex; align-items: center; justify-content: center;
-      scroll-snap-align: center; font-size: 23px; font-weight: 700; font-variant-numeric: tabular-nums;
-    }
-    .wheel-col.cents .wheel-digit { font-size: 18px; color: var(--cyan); }
-    .wheel-dot { font-size: 24px; font-weight: 800; color: var(--muted); padding: 0 2px; z-index: 2; }
-    .wheel-prefix { font-size: 18px; font-weight: 700; color: var(--muted); margin-right: 4px; z-index: 2; }
-
-    .emoji-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0; }
-    .emoji-cat-btn {
-      background: var(--panel-2); border: 1px solid var(--border);
-      border-radius: 12px; padding: 8px 4px;
-      display: flex; flex-direction: column; align-items: center; gap: 3px;
-      font-size: 11px; color: var(--muted);
-    }
-    .emoji-cat-btn span:first-child { font-size: 22px; }
-    .emoji-cat-btn.active { border-color: var(--cyan); background: rgba(56,189,248,0.14); color: #fff; }
-
-    #toast {
-      position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
-      z-index: 100; background: #1e293b; color: #fff; border: 1px solid var(--cyan);
-      padding: 10px 16px; border-radius: 999px; font-size: 13px; font-weight: 600;
-      box-shadow: 0 10px 25px rgba(0,0,0,0.45);
-    }
-  </style>
 </head>
 <body>
 
 <div id="toast" class="hidden"></div>
 
-<!-- ==================== PANTALLA DE ACCESO ==================== -->
 <div id="login-screen">
   <div class="login-card">
     <div style="display:flex; align-items:center; gap:10px; margin-bottom:8px;">
@@ -292,14 +26,10 @@
         <div style="font-size:12px; color:var(--muted);">Control visual de gastos e ingresos</div>
       </div>
     </div>
-    <p style="font-size:12px; color:var(--muted); margin:10px 0 16px;">
-      Acceso privado compartido. Tu sesión queda abierta 7 días en este celular.
-    </p>
-
+    <p style="font-size:12px; color:var(--muted); margin:10px 0 16px;">Acceso privado compartido. Tu sesión queda abierta 7 días.</p>
     <div id="demo-banner" class="hidden" style="background:rgba(245,158,11,0.12); border:1px solid var(--amber); border-radius:10px; padding:10px; font-size:12px; margin-bottom:14px;">
-      ⚠️ <strong>Modo Demo Local:</strong> Aún no has pegado tus claves de Firebase en el código. Puedes probarlo aquí o conectar tu nube.
+      ⚠️ <strong>Modo Demo Local:</strong> Aún faltan tus claves de Firebase en <code>app.js</code>.
     </div>
-
     <form id="login-form">
       <div style="margin-bottom:10px;">
         <label style="font-size:12px; color:var(--muted); display:block; margin-bottom:4px;">Usuario o Correo</label>
@@ -311,14 +41,10 @@
       </div>
       <button type="submit" class="btn btn-primary" style="width:100%;">Ingresar</button>
     </form>
-
-    <button id="btn-demo-enter" class="btn btn-ghost hidden" style="width:100%; margin-top:10px;">
-      🚀 Probar en Modo Demo (Solo este celular)
-    </button>
+    <button id="btn-demo-enter" class="btn btn-ghost hidden" style="width:100%; margin-top:10px;">🚀 Probar en Modo Demo</button>
   </div>
 </div>
 
-<!-- ==================== CONTENIDO PRINCIPAL ==================== -->
 <div id="app-shell" class="hidden">
   <header class="topbar">
     <div style="display:flex; align-items:center; gap:8px;">
@@ -334,7 +60,6 @@
     </div>
   </header>
 
-  <!-- PESTAÑA 1: CAPITAL Y GRÁFICOS ESTILO TRADINGVIEW -->
   <main id="tab-charts" class="section">
     <div class="seg-bar" style="margin-bottom:10px;">
       <button class="seg-btn" data-tf="week">Semanal</button>
@@ -343,7 +68,6 @@
       <button class="seg-btn" data-tf="year">Anual</button>
     </div>
 
-    <!-- Resumen Principal de Capital -->
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:flex-start;">
         <div>
@@ -355,7 +79,6 @@
           <div id="kpi-growth-badge" style="margin-top:4px;"><span class="badge-up">+0.0%</span></div>
         </div>
       </div>
-
       <div class="kpi-grid">
         <div class="kpi-box">
           <div class="kpi-label" id="lbl-period-net">Ahorro del Mes</div>
@@ -364,22 +87,16 @@
         </div>
         <div class="kpi-box">
           <div class="kpi-label">Flujo del Periodo</div>
-          <div style="font-size:13px; font-weight:700; margin-top:4px;" class="tabular">
-            <span style="color:var(--green-bright);" id="kpi-inc">+S/ 0</span>
-          </div>
-          <div style="font-size:13px; font-weight:700;" class="tabular">
-            <span style="color:var(--red);" id="kpi-exp">-S/ 0</span>
-          </div>
+          <div style="font-size:13px; font-weight:700; margin-top:4px;" class="tabular"><span style="color:var(--green-bright);" id="kpi-inc">+S/ 0</span></div>
+          <div style="font-size:13px; font-weight:700;" class="tabular"><span style="color:var(--red);" id="kpi-exp">-S/ 0</span></div>
         </div>
       </div>
-
       <div style="margin-top:10px; padding:8px 10px; background:#0b0e14; border-radius:8px; font-size:11px; color:var(--muted); display:flex; justify-content:space-between; align-items:center;">
         <span>Cierre de gasto anterior: <strong id="prev-spend-ref" class="tabular" style="color:var(--text);">S/ 0.00</strong></span>
         <span id="period-vs-prev" class="tabular">--</span>
       </div>
     </div>
 
-    <!-- Gráfico Principal + Línea de Referencia Stop Loss -->
     <div class="card" style="padding:12px;">
       <div class="chart-toolbar">
         <div style="font-size:12px; font-weight:700;">📈 Línea Principal de Capital (S/)</div>
@@ -391,32 +108,23 @@
           <button class="pip-btn" data-pip="100">S/100</button>
         </div>
       </div>
-
       <div class="chart-legend-bar">
         <span>Sube con ingresos · Baja con gastos</span>
         <span id="crosshair-val" class="tabular" style="color:var(--cyan); font-weight:700;">--</span>
       </div>
       <div id="tv-main-chart" class="chart-box" style="height:220px;"></div>
 
-      <!-- Línea de Referencia Stop Loss -->
       <div class="sl-header">
         <div>
-          <div style="font-size:11px; font-weight:700; color:var(--red);">
-            🛑 Límite de Referencia (Stop Loss)
-          </div>
-          <div id="sl-subtext" style="font-size:11px; color:var(--muted); margin-top:2px;">
-            Toca fijar tope para marcar tu límite mensual
-          </div>
+          <div style="font-size:11px; font-weight:700; color:var(--red);">🛑 Límite de Referencia (Stop Loss)</div>
+          <div id="sl-subtext" style="font-size:11px; color:var(--muted); margin-top:2px;">Toca fijar tope para marcar tu límite</div>
         </div>
         <button id="btn-config-sl" class="btn btn-ghost btn-sm">⚙️ Fijar Tope</button>
       </div>
-      <div class="progress-track">
-        <div id="sl-progress" class="progress-fill" style="width:0%; background:var(--green);"></div>
-      </div>
+      <div class="progress-track"><div id="sl-progress" class="progress-fill" style="width:0%; background:var(--green);"></div></div>
       <div id="tv-sl-chart" class="chart-box" style="height:130px; margin-top:6px;"></div>
     </div>
 
-    <!-- Curvas de Tendencia por Grupos o Categorías -->
     <div class="card" style="padding:12px;">
       <div class="chart-toolbar">
         <div style="font-size:12px; font-weight:700;">📉 Curvas de Gasto por Categoría</div>
@@ -429,7 +137,6 @@
       <div id="tv-trend-chart" class="chart-box" style="height:190px;"></div>
     </div>
 
-    <!-- INFORME Y SUGERENCIAS AUTOMÁTICAS DEL CAPITAL -->
     <div class="card" id="capital-report-card">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
         <div style="font-size:14px; font-weight:800;">🧠 Informe de Capital y Sugerencias</div>
@@ -439,7 +146,6 @@
     </div>
   </main>
 
-  <!-- PESTAÑA 2: GRÁFICO DE DONA Y PORCENTAJES AL 100% -->
   <main id="tab-donuts" class="section hidden">
     <div class="seg-bar" style="margin-bottom:10px;">
       <button class="seg-btn" data-tf="week">Semanal</button>
@@ -447,7 +153,6 @@
       <button class="seg-btn" data-tf="quarter">Trimestral</button>
       <button class="seg-btn" data-tf="year">Anual</button>
     </div>
-
     <div class="card">
       <div class="chart-toolbar">
         <div style="font-size:14px; font-weight:800;">🍩 Porcentaje de Gastos (100%)</div>
@@ -456,7 +161,6 @@
           <button class="seg-btn" id="dist-mode-groups" style="padding:4px 10px;">Grupos</button>
         </div>
       </div>
-
       <div class="donut-center-wrap">
         <svg id="donut-svg" class="donut-svg" viewBox="0 0 42 42"></svg>
         <div class="donut-center-text">
@@ -464,17 +168,12 @@
           <div id="dist-total" class="tabular" style="font-size:16px; font-weight:800;">S/ 0.00</div>
         </div>
       </div>
-
       <div id="user-split-summary" style="display:flex; justify-content:center; flex-wrap:wrap; gap:10px; font-size:11px; color:var(--muted); margin-bottom:12px;"></div>
-
-      <div style="font-size:11px; color:var(--muted); margin-bottom:8px;">
-        👆 Toca cualquier categoría para ver sus gastos y copiarlos a Excel:
-      </div>
+      <div style="font-size:11px; color:var(--muted); margin-bottom:8px;">👆 Toca una categoría para ver sus gastos y copiarlos a Excel:</div>
       <div id="dist-list"></div>
     </div>
   </main>
 
-  <!-- PESTAÑA 3: LISTA PROGRESIVA DÍA A DÍA Y SEMANAL -->
   <main id="tab-records" class="section hidden">
     <div class="seg-bar" style="margin-bottom:10px;">
       <button class="seg-btn" data-tf="week">Semanal</button>
@@ -482,43 +181,32 @@
       <button class="seg-btn" data-tf="quarter">Trimestral</button>
       <button class="seg-btn" data-tf="year">Anual</button>
     </div>
-
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
         <div style="font-size:15px; font-weight:800;">📋 Registros Día a Día</div>
         <button id="btn-export-all-text" class="btn btn-green btn-sm">📋 Copiar Excel</button>
       </div>
-
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
-        <select id="filter-cat">
-          <option value="all">Todas las categorías</option>
-        </select>
-        <select id="filter-user">
-          <option value="all">Todos los usuarios</option>
-        </select>
+        <select id="filter-cat"><option value="all">Todas las categorías</option></select>
+        <select id="filter-user"><option value="all">Todos los usuarios</option></select>
       </div>
       <input id="filter-search" type="search" placeholder="🔍 Buscar descripción o monto..." style="margin-bottom:12px;" />
-
       <div style="display:flex; justify-content:space-between; padding:8px 10px; background:#0b0e14; border-radius:8px; font-size:12px; margin-bottom:12px;">
         <span>Ingresos: <strong id="rec-inc" style="color:var(--green-bright);" class="tabular">+S/ 0</strong></span>
         <span>Gastos: <strong id="rec-exp" style="color:var(--red);" class="tabular">-S/ 0</strong></span>
       </div>
-
       <div id="history-list"></div>
     </div>
   </main>
 
-  <!-- PESTAÑA 4: AJUSTES Y PAREJA -->
   <main id="tab-settings" class="section hidden">
     <div class="card">
       <div style="font-size:14px; font-weight:700; margin-bottom:8px;">🏦 Saldo / Capital Inicial</div>
-      <p style="font-size:12px; color:var(--muted); margin:0 0 8px;">Monto inicial desde donde parte su curva de capital en Soles.</p>
       <div style="display:flex; gap:8px;">
         <input id="input-init-capital" type="number" step="0.01" placeholder="Ej. 3000" />
         <button id="btn-save-capital" class="btn btn-primary">Guardar</button>
       </div>
     </div>
-
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
         <div style="font-size:14px; font-weight:700;">🏷️ Categorías con Emojis</div>
@@ -526,7 +214,6 @@
       </div>
       <div id="settings-cat-list"></div>
     </div>
-
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
         <div style="font-size:14px; font-weight:700;">👨‍👩‍👧 Usuarios (Pareja / Familia)</div>
@@ -534,9 +221,7 @@
       </div>
       <div id="family-list"></div>
     </div>
-
     <div class="card">
-      <div style="font-size:14px; font-weight:700; margin-bottom:10px;">🔐 Sesión y Exportación</div>
       <div style="display:flex; flex-direction:column; gap:8px;">
         <button id="btn-export-settings-excel" class="btn btn-ghost">📋 Copiar todo el año como texto (Excel)</button>
         <button id="btn-logout" class="btn btn-red">Cerrar Sesión</button>
@@ -544,1112 +229,102 @@
     </div>
   </main>
 
-  <!-- Navegación Inferior -->
   <nav class="bottom-nav">
-    <button class="nav-item active" data-tab="charts">
-      <span class="nav-icon">📈</span><span>Gráficos</span>
-    </button>
-    <button class="nav-item" data-tab="donuts">
-      <span class="nav-icon">🍩</span><span>Porcentajes</span>
-    </button>
-    <button class="fab" id="btn-open-add" aria-label="Registrar gasto o ingreso">+</button>
-    <button class="nav-item" data-tab="records">
-      <span class="nav-icon">📋</span><span>Registros</span>
-    </button>
-    <button class="nav-item" data-tab="settings">
-      <span class="nav-icon">⚙️</span><span>Ajustes</span>
-    </button>
+    <button class="nav-item active" data-tab="charts"><span class="nav-icon">📈</span><span>Gráficos</span></button>
+    <button class="nav-item" data-tab="donuts"><span class="nav-icon">🍩</span><span>Porcentajes</span></button>
+    <button class="fab" id="btn-open-add">+</button>
+    <button class="nav-item" data-tab="records"><span class="nav-icon">📋</span><span>Registros</span></button>
+    <button class="nav-item" data-tab="settings"><span class="nav-icon">⚙️</span><span>Ajustes</span></button>
   </nav>
 </div>
 
-<!-- ==================== MODAL: REGISTRAR / EDITAR GASTO O INGRESO ==================== -->
-<div id="modal-tx" class="modal-backdrop hidden">
-  <div class="modal-sheet">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-      <div id="tx-modal-title" style="font-size:16px; font-weight:800;">Anotar Movimiento</div>
-      <button class="btn btn-ghost btn-sm" id="btn-close-tx">✕</button>
-    </div>
-
-    <div class="seg-bar" style="margin-bottom:10px;">
-      <button class="seg-btn active" id="type-expense" style="background:var(--red); color:#fff;">📉 Gasto (-)</button>
-      <button class="seg-btn" id="type-income">📈 Ingreso (+)</button>
-    </div>
-
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
-      <span style="font-size:12px; color:var(--muted);">Monto: <strong id="wheel-preview" class="tabular" style="color:#fff; font-size:16px;">S/ 0.00</strong></span>
-      <button type="button" id="btn-toggle-keypad" class="btn btn-ghost btn-sm">⌨️ Digitar</button>
-    </div>
-
-    <div id="wheel-box" class="wheel-container">
-      <div class="wheel-highlight"></div>
-      <span class="wheel-prefix">S/</span>
-      <div class="wheel-col" data-idx="0"></div>
-      <div class="wheel-col" data-idx="1"></div>
-      <div class="wheel-col" data-idx="2"></div>
-      <div class="wheel-col" data-idx="3"></div>
-      <span class="wheel-dot">.</span>
-      <div class="wheel-col cents" data-idx="4"></div>
-      <div class="wheel-col cents" data-idx="5"></div>
-    </div>
-
-    <div id="keypad-box" class="hidden" style="margin:10px 0;">
-      <input id="direct-amount" type="number" inputmode="decimal" step="0.01" placeholder="Ej. 15.50" style="font-size:22px; font-weight:800; text-align:center;" />
-    </div>
-
-    <div style="font-size:12px; color:var(--muted); margin:10px 0 4px;">Categoría:</div>
-    <div id="tx-cat-grid" class="emoji-grid"></div>
-
-    <div style="margin-top:10px;">
-      <input id="tx-desc" type="text" placeholder="Descripción (ej. Almuerzo menú, pasaje...)" maxlength="80" />
-    </div>
-    <div style="margin-top:8px;">
-      <input id="tx-datetime" type="datetime-local" style="font-size:13px;" />
-    </div>
-
-    <div style="display:flex; gap:8px; margin-top:14px;">
-      <button id="btn-delete-tx" class="btn btn-red hidden" style="flex:0 0 auto;">🗑️</button>
-      <button id="btn-save-tx" class="btn btn-primary" style="flex:1; padding:13px;">Guardar</button>
-    </div>
+<!-- MODALES -->
+<div id="modal-tx" class="modal-backdrop hidden"><div class="modal-sheet">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+    <div id="tx-modal-title" style="font-size:16px; font-weight:800;">Anotar Movimiento</div>
+    <button class="btn btn-ghost btn-sm" id="btn-close-tx">✕</button>
   </div>
-</div>
-
-<!-- ==================== MODAL: LÍMITE STOP LOSS ==================== -->
-<div id="modal-sl" class="modal-backdrop hidden">
-  <div class="modal-sheet">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-      <div style="font-size:16px; font-weight:800;">🛑 Fijar Límite de Gasto (Stop Loss)</div>
-      <button class="btn btn-ghost btn-sm" id="btn-close-sl">✕</button>
-    </div>
-    <p style="font-size:12px; color:var(--muted); margin:0 0 12px;">
-      Usamos el gasto con el que cerró el <strong>mes pasado</strong> y le restamos el monto que quieres ahorrar este mes para marcar tu línea roja de referencia.
-    </p>
-
-    <div style="margin-bottom:10px;">
-      <label style="font-size:12px; color:var(--muted); display:block; margin-bottom:4px;">Gasto total del mes pasado (S/)</label>
-      <input id="sl-prev-month" type="number" step="0.01" />
-    </div>
-
-    <div style="margin-bottom:12px;">
-      <label style="font-size:12px; color:var(--muted); display:block; margin-bottom:4px;">¿Cuánto te permites reducir este mes? (ej. 300 soles)</label>
-      <input id="sl-reduce" type="number" step="1" placeholder="Ej. 300" />
-    </div>
-
-    <div style="background:#0b0e14; border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:14px; text-align:center;">
-      <div style="font-size:11px; color:var(--muted);">Tu línea límite para no pasarte este mes será:</div>
-      <div id="sl-preview-limit" class="tabular" style="font-size:24px; font-weight:800; color:var(--red); margin-top:4px;">S/ 0.00</div>
-    </div>
-
-    <button id="btn-save-sl" class="btn btn-red" style="width:100%;">Marcar Línea de Referencia</button>
+  <div class="seg-bar" style="margin-bottom:10px;">
+    <button class="seg-btn active" id="type-expense" style="background:var(--red); color:#fff;">📉 Gasto (-)</button>
+    <button class="seg-btn" id="type-income">📈 Ingreso (+)</button>
   </div>
-</div>
-
-<!-- ==================== MODAL: DETALLE POR CATEGORÍA ==================== -->
-<div id="modal-cat-ledger" class="modal-backdrop hidden">
-  <div class="modal-sheet">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-      <div id="ledger-title" style="font-size:16px; font-weight:800;">🍽️ Comida</div>
-      <button class="btn btn-ghost btn-sm" id="btn-close-ledger">✕</button>
-    </div>
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-      <span id="ledger-total" class="tabular" style="font-size:14px; font-weight:700; color:var(--cyan);">Total: S/ 0.00</span>
-      <button id="btn-copy-cat-excel" class="btn btn-green btn-sm">📋 Copiar texto Excel</button>
-    </div>
-    <div id="ledger-list"></div>
+  <div style="display:flex; justify-content:space-between; align-items:center;">
+    <span style="font-size:12px; color:var(--muted);">Monto: <strong id="wheel-preview" class="tabular" style="color:#fff; font-size:16px;">S/ 0.00</strong></span>
+    <button type="button" id="btn-toggle-keypad" class="btn btn-ghost btn-sm">⌨️ Digitar</button>
   </div>
-</div>
-
-<!-- ==================== MODAL: EXPORTAR TEXTO EXCEL ==================== -->
-<div id="modal-excel" class="modal-backdrop hidden">
-  <div class="modal-sheet">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-      <div style="font-size:15px; font-weight:800;">📋 Texto para Excel</div>
-      <button class="btn btn-ghost btn-sm" id="btn-close-excel">✕</button>
-    </div>
-    <p style="font-size:12px; color:var(--muted); margin:0 0 8px;">
-      Columnas: Fecha, Hora, Categoría, Grupo, Tipo, Descripción, Monto (S/) y Usuario.
-    </p>
-    <textarea id="excel-textarea" rows="9" readonly style="width:100%; background:#0b0e14; color:var(--text); border:1px solid var(--border); border-radius:10px; padding:10px; font-family:monospace; font-size:11px;"></textarea>
-    <button id="btn-copy-textarea" class="btn btn-primary" style="width:100%; margin-top:10px;">Copiar Todo</button>
+  <div id="wheel-box" class="wheel-container">
+    <div class="wheel-highlight"></div><span class="wheel-prefix">S/</span>
+    <div class="wheel-col"></div><div class="wheel-col"></div><div class="wheel-col"></div><div class="wheel-col"></div>
+    <span class="wheel-dot">.</span><div class="wheel-col cents"></div><div class="wheel-col cents"></div>
   </div>
-</div>
-
-<!-- ==================== MODAL: NUEVA CATEGORÍA ==================== -->
-<div id="modal-new-cat" class="modal-backdrop hidden">
-  <div class="modal-sheet">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-      <div style="font-size:16px; font-weight:800;">🏷️ Nueva Categoría</div>
-      <button class="btn btn-ghost btn-sm" id="btn-close-new-cat">✕</button>
-    </div>
-    <div style="display:flex; gap:8px; margin-bottom:10px;">
-      <input id="nc-emoji" type="text" placeholder="🚕" style="width:90px; text-align:center; font-size:20px;" maxlength="4" />
-      <input id="nc-name" type="text" placeholder="Nombre (ej. Taxi)" />
-    </div>
-    <div style="margin-bottom:10px;">
-      <label style="font-size:12px; color:var(--muted); display:block; margin-bottom:4px;">Grupo</label>
-      <select id="nc-group">
-        <option value="diario">Día a día (Comida, Pasajes...)</option>
-        <option value="principal">Gastos Principales (Hogar, Servicios...)</option>
-        <option value="secundario">Gastos Secundarios (Salidas, Gustos...)</option>
-        <option value="ingreso">Ingresos (+)</option>
-      </select>
-    </div>
-    <div style="margin-bottom:14px;">
-      <label style="font-size:12px; color:var(--muted); display:block; margin-bottom:4px;">Color</label>
-      <input id="nc-color" type="color" value="#38bdf8" style="height:44px; padding:4px;" />
-    </div>
-    <button id="btn-save-new-cat" class="btn btn-green" style="width:100%;">Crear Categoría</button>
+  <div id="keypad-box" class="hidden" style="margin:10px 0;"><input id="direct-amount" type="number" inputmode="decimal" step="0.01" placeholder="Ej. 15.50" style="font-size:22px; font-weight:800; text-align:center;" /></div>
+  <div id="tx-cat-grid" class="emoji-grid"></div>
+  <div style="margin-top:10px;"><input id="tx-desc" type="text" placeholder="Descripción (ej. Almuerzo, pasaje...)" maxlength="80" /></div>
+  <div style="margin-top:8px;"><input id="tx-datetime" type="datetime-local" style="font-size:13px;" /></div>
+  <div style="display:flex; gap:8px; margin-top:14px;">
+    <button id="btn-delete-tx" class="btn btn-red hidden">🗑️</button>
+    <button id="btn-save-tx" class="btn btn-primary" style="flex:1; padding:13px;">Guardar</button>
   </div>
-</div>
+</div></div>
 
-<!-- ==================== MODAL: AGREGAR USUARIO FAMILIAR ==================== -->
-<div id="modal-member" class="modal-backdrop hidden">
-  <div class="modal-sheet">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-      <div style="font-size:16px; font-weight:800;">👨‍👩‍👧 Agregar Integrante</div>
-      <button class="btn btn-ghost btn-sm" id="btn-close-member">✕</button>
-    </div>
-    <div style="margin-bottom:8px;">
-      <input id="mem-name" type="text" placeholder="Nombre en etiqueta (ej. Ana o Hija)" />
-    </div>
-    <div style="margin-bottom:8px;">
-      <input id="mem-user" type="text" placeholder="Usuario o Correo (ej. esposa)" />
-    </div>
-    <div style="margin-bottom:8px;">
-      <input id="mem-pass" type="password" placeholder="Contraseña (mínimo 6 caracteres)" />
-    </div>
-    <div style="margin-bottom:14px;">
-      <label style="font-size:12px; color:var(--muted); display:block; margin-bottom:4px;">Color de etiqueta</label>
-      <input id="mem-color" type="color" value="#ec4899" style="height:42px; padding:4px;" />
-    </div>
-    <button id="btn-save-member" class="btn btn-primary" style="width:100%;">Crear Usuario</button>
+<div id="modal-sl" class="modal-backdrop hidden"><div class="modal-sheet">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+    <div style="font-size:16px; font-weight:800;">🛑 Fijar Límite Stop Loss</div>
+    <button class="btn btn-ghost btn-sm" id="btn-close-sl">✕</button>
   </div>
-</div>
-
-<script type="module">
-  import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
-  import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
-  import { getFirestore, collection, doc, setDoc, getDoc, addDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
-
-  // =========================================================================
-  // 👇 PEGA AQUÍ TUS 6 CLAVES DE FIREBASE (VER GUÍA PASO A PASO ABAJO) 👇
-  // =========================================================================
-  const firebaseConfig = {
-  apiKey: "AIzaSy...",
-  authDomain: "tu-proyecto.firebaseapp.com",
-  projectId: "tu-proyecto",
-  storageBucket: "tu-proyecto.firebasestorage.app",
-  messagingSenderId: "123456789",
-  appId: "1:123456789:web:abc..."
-};
-  // =========================================================================
-
-  const IS_DEMO = firebaseConfig.apiKey === "PEGAR_AQUI_TU_API_KEY";
-  const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
-  const PORTFOLIO_ID = "shared_main";
-
-  const MACRO_GROUPS = {
-    diario: { name: "Día a día", color: "#38bdf8" },
-    principal: { name: "Gastos Principales", color: "#f59e0b" },
-    secundario: { name: "Gastos Secundarios", color: "#a855f7" },
-    ingreso: { name: "Ingresos", color: "#00e676" }
-  };
-
-  const DEFAULT_CATEGORIES = [
-    { id: "comida", emoji: "🍽️", name: "Comida", group: "diario", type: "expense", color: "#38bdf8" },
-    { id: "pasajes", emoji: "🚌", name: "Pasajes", group: "diario", type: "expense", color: "#06b6d4" },
-    { id: "mercado", emoji: "🛒", name: "Mercado", group: "diario", type: "expense", color: "#22d3ee" },
-    { id: "cafe", emoji: "☕", name: "Antojos", group: "diario", type: "expense", color: "#60a5fa" },
-    { id: "hogar", emoji: "🏠", name: "Hogar", group: "principal", type: "expense", color: "#f59e0b" },
-    { id: "servicios", emoji: "💡", name: "Servicios", group: "principal", type: "expense", color: "#fb923c" },
-    { id: "salud", emoji: "🏥", name: "Salud", group: "principal", type: "expense", color: "#f87171" },
-    { id: "salidas", emoji: "🎉", name: "Salidas", group: "secundario", type: "expense", color: "#a855f7" },
-    { id: "compras", emoji: "🛍️", name: "Compras", group: "secundario", type: "expense", color: "#ec4899" },
-    { id: "otros", emoji: "📦", name: "Otros", group: "secundario", type: "expense", color: "#94a3b8" },
-    { id: "sueldo", emoji: "💼", name: "Sueldo", group: "ingreso", type: "income", color: "#00e676" },
-    { id: "extra", emoji: "💰", name: "Ingreso Extra", group: "ingreso", type: "income", color: "#10b981" }
-  ];
-
-  let app, auth, db;
-  let state = {
-    user: null,
-    usersMap: {},
-    timeframe: "month",
-    pipStep: "auto",
-    trendMode: "groups",
-    distMode: "cats",
-    activeTrendFilters: new Set(["diario", "principal", "secundario"]),
-    initialCapital: 2500,
-    stopLossReduce: 300,
-    stopLossPrevOverride: null,
-    categories: [...DEFAULT_CATEGORIES],
-    movements: []
-  };
-
-  let editingTxId = null, txType = "expense", selectedCatId = "comida", useKeypad = false;
-  let mainChart, mainSeries, slChart, slSeries, trendChart;
-  let mainPriceLines = [], slPriceLines = [];
-
-  const $ = id => document.getElementById(id);
-  const fmtS = n => `S/ ${Number(n || 0).toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  const toast = (msg) => {
-    const el = $("toast"); el.textContent = msg; el.classList.remove("hidden");
-    clearTimeout(window._toastT);
-    window._toastT = setTimeout(() => el.classList.add("hidden"), 2500);
-  };
-  const normalizeEmail = val => val.includes("@") ? val.trim().toLowerCase() : `${val.trim().toLowerCase().replace(/\s+/g, "")}@pareja.app`;
-  const toLocalISO = ms => {
-    const d = new Date(ms), p = n => String(n).padStart(2, "0");
-    return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-  };
-  const fmtDate = ms => new Date(ms).toLocaleDateString("es-PE", { day: "2-digit", month: "2-digit", year: "numeric" });
-  const fmtTime = ms => new Date(ms).toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit", hour12: false });
-  const dayKey = ms => {
-    const d = new Date(ms), p = n => String(n).padStart(2, "0");
-    return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
-  };
-  const prettyDayLabel = (dk) => {
-    const today = dayKey(Date.now());
-    const yest = dayKey(Date.now() - 86400000);
-    if (dk === today) return "Hoy";
-    if (dk === yest) return "Ayer";
-    const [y, m, d] = dk.split("-").map(Number);
-    return new Date(y, m - 1, d).toLocaleDateString("es-PE", { weekday: "short", day: "numeric", month: "short" });
-  };
-
-  function getPeriodRanges(tf) {
-    const now = new Date();
-    let start, prevStart, prevEnd, label, prevLabel;
-    if (tf === "week") {
-      const day = (now.getDay() + 6) % 7;
-      start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - day, 0, 0, 0).getTime();
-      prevStart = start - 7 * 86400000; prevEnd = start - 1;
-      label = "esta semana"; prevLabel = "la semana anterior";
-    } else if (tf === "month") {
-      start = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0).getTime();
-      prevStart = new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0).getTime();
-      prevEnd = start - 1;
-      label = "este mes"; prevLabel = "el mes anterior";
-    } else if (tf === "quarter") {
-      const qMonth = Math.floor(now.getMonth() / 3) * 3;
-      start = new Date(now.getFullYear(), qMonth, 1, 0, 0, 0).getTime();
-      prevStart = new Date(now.getFullYear(), qMonth - 3, 1, 0, 0, 0).getTime();
-      prevEnd = start - 1;
-      label = "este trimestre"; prevLabel = "el trimestre anterior";
-    } else {
-      start = new Date(now.getFullYear(), 0, 1, 0, 0, 0).getTime();
-      prevStart = new Date(now.getFullYear() - 1, 0, 1, 0, 0, 0).getTime();
-      prevEnd = start - 1;
-      label = "este año"; prevLabel = "el año anterior";
-    }
-    return { start, end: Date.now(), prevStart, prevEnd, label, prevLabel };
-  }
-
-  function getLastMonthSpend() {
-    const now = new Date();
-    const start = new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime();
-    const end = new Date(now.getFullYear(), now.getMonth(), 1).getTime() - 1;
-    const calc = state.movements.filter(m => m.type === "expense" && m.timestamp >= start && m.timestamp <= end).reduce((s, m) => s + Number(m.amount), 0);
-    if (calc > 0) return calc;
-    return state.stopLossPrevOverride !== null ? Number(state.stopLossPrevOverride) : 2000;
-  }
-
-  // ==================== INICIO FIREBASE / DEMO ====================
-  if (!IS_DEMO) {
-    app = initializeApp(firebaseConfig);
-    auth = getAuth(app);
-    db = getFirestore(app);
-    onAuthStateChanged(auth, async (fbUser) => {
-      if (fbUser) {
-        const loginTs = Number(localStorage.getItem("fv_login_ts") || 0);
-        if (loginTs && (Date.now() - loginTs > SEVEN_DAYS_MS)) {
-          localStorage.removeItem("fv_login_ts");
-          await signOut(auth);
-          toast("Pasaron 7 días. Vuelve a ingresar tu clave.");
-          return;
-        }
-        if (!loginTs) localStorage.setItem("fv_login_ts", String(Date.now()));
-        await startCloudSession(fbUser);
-      } else {
-        showLogin();
-      }
-    });
-  } else {
-    $("demo-banner").classList.remove("hidden");
-    $("btn-demo-enter").classList.remove("hidden");
-    $("sync-status").textContent = "● Modo Demo Local";
-    $("sync-status").style.color = "var(--amber)";
-    if (localStorage.getItem("fv_demo_active") === "1") startDemoSession();
-    else showLogin();
-  }
-
-  function showLogin() { $("login-screen").classList.remove("hidden"); $("app-shell").classList.add("hidden"); }
-  function showApp() { $("login-screen").classList.add("hidden"); $("app-shell").classList.remove("hidden"); initCharts(); renderAll(); }
-
-  $("login-form").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    if (IS_DEMO) { startDemoSession($("login-user").value || "Pareja"); return; }
-    try {
-      localStorage.setItem("fv_login_ts", String(Date.now()));
-      await signInWithEmailAndPassword(auth, normalizeEmail($("login-user").value), $("login-pass").value);
-    } catch { toast("❌ Usuario o contraseña incorrectos"); }
-  });
-  $("btn-demo-enter").addEventListener("click", () => startDemoSession("Pareja Demo"));
-
-  async function startCloudSession(fbUser) {
-    const userRef = doc(db, "portfolios", PORTFOLIO_ID, "users", fbUser.uid);
-    const snap = await getDoc(userRef);
-    let profile = snap.exists() ? snap.data() : { uid: fbUser.uid, name: fbUser.email.split("@")[0], email: fbUser.email, color: "#38bdf8" };
-    if (!snap.exists()) await setDoc(userRef, profile);
-    state.user = profile;
-    updateActiveUserUI();
-
-    onSnapshot(doc(db, "portfolios", PORTFOLIO_ID, "meta", "config"), (s) => {
-      if (s.exists()) {
-        const d = s.data();
-        if (d.initialCapital !== undefined) state.initialCapital = Number(d.initialCapital);
-        if (d.stopLossReduce !== undefined) state.stopLossReduce = Number(d.stopLossReduce);
-        if (d.stopLossPrevOverride !== undefined) state.stopLossPrevOverride = d.stopLossPrevOverride;
-        if (Array.isArray(d.categories) && d.categories.length) state.categories = d.categories;
-      } else {
-        setDoc(doc(db, "portfolios", PORTFOLIO_ID, "meta", "config"), {
-          initialCapital: state.initialCapital, stopLossReduce: state.stopLossReduce, categories: state.categories
-        });
-      }
-      renderAll();
-    });
-
-    onSnapshot(collection(db, "portfolios", PORTFOLIO_ID, "users"), (s) => {
-      state.usersMap = {}; s.forEach(d => { state.usersMap[d.id] = d.data(); }); renderAll();
-    });
-
-    onSnapshot(query(collection(db, "portfolios", PORTFOLIO_ID, "movements"), orderBy("timestamp", "asc")), (s) => {
-      state.movements = s.docs.map(d => ({ id: d.id, ...d.data() }));
-      renderAll();
-    });
-    showApp();
-  }
-
-  function startDemoSession(name = "Esposo") {
-    localStorage.setItem("fv_demo_active", "1");
-    const saved = JSON.parse(localStorage.getItem("fv_demo_data") || "null");
-    if (saved) Object.assign(state, saved);
-    else {
-      const now = Date.now(), day = 86400000;
-      state.usersMap = { u1: { uid: "u1", name: "Él", color: "#38bdf8" }, u2: { uid: "u2", name: "Ella", color: "#ec4899" } };
-      state.movements = [
-        { id: "m1", type: "income", amount: 3200, catId: "sueldo", desc: "Sueldo", timestamp: now - 10*day, userId: "u1", userName: "Él", userColor: "#38bdf8" },
-        { id: "m2", type: "expense", amount: 650, catId: "hogar", desc: "Departamento", timestamp: now - 9*day, userId: "u1", userName: "Él", userColor: "#38bdf8" },
-        { id: "m3", type: "expense", amount: 38.50, catId: "comida", desc: "Almuerzo", timestamp: now - 4*day, userId: "u2", userName: "Ella", userColor: "#ec4899" },
-        { id: "m4", type: "expense", amount: 140, catId: "mercado", desc: "Frutas y verduras", timestamp: now - 2*day, userId: "u2", userName: "Ella", userColor: "#ec4899" },
-        { id: "m5", type: "expense", amount: 8.50, catId: "pasajes", desc: "Bus corredor", timestamp: now - 1*day, userId: "u1", userName: "Él", userColor: "#38bdf8" },
-        { id: "m6", type: "expense", amount: 24, catId: "comida", desc: "Cena rápida", timestamp: now - 3600000, userId: "u2", userName: "Ella", userColor: "#ec4899" }
-      ];
-      saveDemo();
-    }
-    state.user = state.usersMap.u1 || { uid: "u1", name, color: "#38bdf8" };
-    updateActiveUserUI(); showApp();
-  }
-
-  function saveDemo() {
-    if (!IS_DEMO) return;
-    localStorage.setItem("fv_demo_data", JSON.stringify({
-      initialCapital: state.initialCapital, stopLossReduce: state.stopLossReduce,
-      stopLossPrevOverride: state.stopLossPrevOverride, categories: state.categories,
-      movements: state.movements, usersMap: state.usersMap
-    }));
-  }
-
-  async function saveConfigCloud() {
-    if (IS_DEMO) { saveDemo(); renderAll(); return; }
-    await setDoc(doc(db, "portfolios", PORTFOLIO_ID, "meta", "config"), {
-      initialCapital: state.initialCapital, stopLossReduce: state.stopLossReduce,
-      stopLossPrevOverride: state.stopLossPrevOverride, categories: state.categories
-    }, { merge: true });
-  }
-
-  function updateActiveUserUI() {
-    if (!state.user) return;
-    $("active-user-name").textContent = state.user.name;
-    $("active-user-pill").querySelector(".dot").style.background = state.user.color || "#38bdf8";
-  }
-
-  // ==================== GRÁFICAS ESTILO TRADINGVIEW ====================
-  function initCharts() {
-    if (mainChart) return;
-    const commonOpts = {
-      layout: { background: { color: "#131722" }, textColor: "#848e9c", fontSize: 11 },
-      grid: { vertLines: { color: "rgba(42, 46, 57, 0.45)" }, horzLines: { color: "rgba(42, 46, 57, 0.45)" } },
-      rightPriceScale: { borderColor: "#2a2e39", scaleMargins: { top: 0.14, bottom: 0.12 } },
-      timeScale: { borderColor: "#2a2e39", timeVisible: true, secondsVisible: false },
-      crosshair: { mode: 1 },
-      localization: {
-        priceFormatter: p => `S/ ${p.toFixed(0)}`,
-        timeFormatter: t => typeof t === "string" ? t : `${fmtDate(t*1000)} ${fmtTime(t*1000)}`
-      }
-    };
-
-    mainChart = LightweightCharts.createChart($("tv-main-chart"), { ...commonOpts, width: $("tv-main-chart").clientWidth, height: 220 });
-    mainSeries = mainChart.addAreaSeries({ lineColor: "#089981", topColor: "rgba(8, 153, 129, 0.38)", bottomColor: "rgba(8, 153, 129, 0.02)", lineWidth: 2 });
-    mainChart.subscribeCrosshairMove(param => {
-      if (!param.time || !param.seriesData) { $("crosshair-val").textContent = "--"; return; }
-      const v = param.seriesData.get(mainSeries);
-      if (v) $("crosshair-val").textContent = fmtS(v.value);
-    });
-
-    slChart = LightweightCharts.createChart($("tv-sl-chart"), { ...commonOpts, width: $("tv-sl-chart").clientWidth, height: 130 });
-    slSeries = slChart.addAreaSeries({ lineColor: "#f23645", topColor: "rgba(242, 54, 69, 0.30)", bottomColor: "rgba(242, 54, 69, 0.02)", lineWidth: 2 });
-
-    trendChart = LightweightCharts.createChart($("tv-trend-chart"), { ...commonOpts, width: $("tv-trend-chart").clientWidth, height: 190, timeScale: { borderColor: "#2a2e39", timeVisible: false } });
-
-    window.addEventListener("resize", () => {
-      if (mainChart && $("tv-main-chart").clientWidth) mainChart.applyOptions({ width: $("tv-main-chart").clientWidth });
-      if (slChart && $("tv-sl-chart").clientWidth) slChart.applyOptions({ width: $("tv-sl-chart").clientWidth });
-      if (trendChart && $("tv-trend-chart").clientWidth) trendChart.applyOptions({ width: $("tv-trend-chart").clientWidth });
-    });
-  }
-
-  function applyPipGrid(chart, series, priceLinesArr, data, step) {
-    priceLinesArr.forEach(pl => series.removePriceLine(pl));
-    priceLinesArr.length = 0;
-    if (step === "auto" || !data.length) {
-      chart.applyOptions({ grid: { horzLines: { visible: true, color: "rgba(42, 46, 57, 0.45)" } } });
-      return;
-    }
-    let effectiveStep = Number(step);
-    const vals = data.map(d => d.value);
-    let min = Math.min(...vals), max = Math.max(...vals);
-    if (min === max) { min -= effectiveStep; max += effectiveStep; }
-    while ((max - min) / effectiveStep > 28) effectiveStep *= 2;
-    chart.applyOptions({ grid: { horzLines: { visible: false } } });
-    for (let v = Math.floor(min / effectiveStep) * effectiveStep; v <= Math.ceil(max / effectiveStep) * effectiveStep; v += effectiveStep) {
-      priceLinesArr.push(series.createPriceLine({ price: v, color: "rgba(132, 142, 156, 0.25)", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" }));
-    }
-  }
-
-  function renderAll() {
-    if (!state.user) return;
-    renderChartsTab();
-    renderDonutTab();
-    renderRecordsTab();
-    renderSettingsTab();
-  }
-
-  function renderChartsTab() {
-    const { start, prevStart, prevEnd, label, prevLabel } = getPeriodRanges(state.timeframe);
-    const sorted = [...state.movements].sort((a, b) => a.timestamp - b.timestamp);
-
-    let startBal = state.initialCapital, curBal = state.initialCapital;
-    let pInc = 0, pExp = 0, prevInc = 0, prevExp = 0, cumPeriodSpend = 0, prevT = 0;
-    const eqPoints = [], slPoints = [];
-    const periodExpMovs = [];
-
-    sorted.forEach(m => {
-      const amt = Number(m.amount);
-      const delta = m.type === "income" ? amt : -amt;
-      curBal += delta;
-      if (m.timestamp < start) startBal += delta;
-
-      if (m.timestamp >= start) {
-        if (m.type === "income") pInc += amt;
-        else { pExp += amt; cumPeriodSpend += amt; periodExpMovs.push(m); }
-
-        let t = Math.floor(m.timestamp / 1000);
-        if (t <= prevT) t = prevT + 1;
-        prevT = t;
-        if (eqPoints.length === 0) {
-          eqPoints.push({ time: t - 1, value: startBal });
-          slPoints.push({ time: t - 1, value: 0 });
-        }
-        eqPoints.push({ time: t, value: Number(curBal.toFixed(2)) });
-        slPoints.push({ time: t, value: Number(cumPeriodSpend.toFixed(2)) });
-      } else if (m.timestamp >= prevStart && m.timestamp <= prevEnd) {
-        if (m.type === "income") prevInc += amt; else prevExp += amt;
-      }
-    });
-
-    if (!eqPoints.length) {
-      const nowT = Math.floor(Date.now() / 1000);
-      eqPoints.push({ time: nowT - 3600, value: startBal }, { time: nowT, value: curBal });
-      slPoints.push({ time: nowT - 3600, value: 0 }, { time: nowT, value: 0 });
-    }
-
-    const netPeriod = pInc - pExp;
-    const growthPct = startBal > 0 ? ((curBal - startBal) / startBal) * 100 : 0;
-
-    $("kpi-balance").textContent = fmtS(curBal);
-    $("lbl-period-net").textContent = `Ahorro (${label})`;
-    $("kpi-net").textContent = `${netPeriod >= 0 ? "+" : ""}${fmtS(netPeriod)}`;
-    $("kpi-net").style.color = netPeriod >= 0 ? "var(--green-bright)" : "var(--red)";
-    $("kpi-net-pct").textContent = `${growthPct >= 0 ? "+" : ""}${growthPct.toFixed(1)}% vs inicio`;
-    $("kpi-inc").textContent = `+${fmtS(pInc)}`;
-    $("kpi-exp").textContent = `-${fmtS(pExp)}`;
-
-    if (Math.abs(growthPct) < 1 && Math.abs(netPeriod) < 20) {
-      $("kpi-growth-badge").innerHTML = `<span class="badge-flat">⚖️ Te mantienes</span>`;
-    } else if (netPeriod >= 0) {
-      $("kpi-growth-badge").innerHTML = `<span class="badge-up">▲ Subiste +${growthPct.toFixed(1)}%</span>`;
-    } else {
-      $("kpi-growth-badge").innerHTML = `<span class="badge-down">▼ Bajaste ${growthPct.toFixed(1)}%</span>`;
-    }
-
-    if (prevExp === 0) {
-      $("period-vs-prev").textContent = "Sin cierre previo";
-    } else {
-      const compPct = ((prevExp - pExp) / prevExp) * 100;
-      $("period-vs-prev").textContent = compPct >= 0 ? `Gastando ${compPct.toFixed(0)}% menos` : `Gastando ${Math.abs(compPct).toFixed(0)}% más`;
-    }
-    $("prev-spend-ref").textContent = fmtS(prevExp);
-
-    if (mainSeries) {
-      const isUp = curBal >= startBal;
-      mainSeries.applyOptions({ lineColor: isUp ? "#089981" : "#f23645", topColor: isUp ? "rgba(8,153,129,0.35)" : "rgba(242,54,69,0.35)" });
-      mainSeries.setData(eqPoints);
-      applyPipGrid(mainChart, mainSeries, mainPriceLines, eqPoints, state.pipStep);
-      mainChart.timeScale().fitContent();
-    }
-
-    const lastMonthSpend = getLastMonthSpend();
-    const stopLossLimit = Math.max(0, lastMonthSpend - Number(state.stopLossReduce || 0));
-    const nowMonthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
-    const curMonthSpend = state.movements.filter(m => m.type === "expense" && m.timestamp >= nowMonthStart).reduce((s, m) => s + Number(m.amount), 0);
-    const pctUsed = stopLossLimit > 0 ? (curMonthSpend / stopLossLimit) * 100 : 0;
-
-    $("sl-subtext").innerHTML = `Límite: <strong style="color:#fff;">${fmtS(stopLossLimit)}</strong> (${fmtS(lastMonthSpend)} - ${fmtS(state.stopLossReduce)}) · Llevan: <strong>${pctUsed.toFixed(0)}%</strong>`;
-    const fill = $("sl-progress");
-    fill.style.width = `${Math.min(100, pctUsed)}%`;
-    fill.style.background = pctUsed >= 100 ? "var(--red)" : pctUsed >= 80 ? "var(--amber)" : "var(--green)";
-
-    if (slSeries) {
-      slSeries.setData(slPoints);
-      slPriceLines.forEach(pl => slSeries.removePriceLine(pl));
-      slPriceLines = [];
-      if (stopLossLimit > 0) {
-        slPriceLines.push(slSeries.createPriceLine({ price: stopLossLimit, color: "#f23645", lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: "LÍMITE" }));
-      }
-      slChart.timeScale().fitContent();
-    }
-
-    // Curvas por grupos / categorías
-    if (trendChart && $("tv-trend-chart").clientWidth) {
-      $("tv-trend-chart").innerHTML = "";
-      trendChart = LightweightCharts.createChart($("tv-trend-chart"), {
-        layout: { background: { color: "#131722" }, textColor: "#848e9c", fontSize: 11 },
-        grid: { vertLines: { color: "rgba(42, 46, 57, 0.45)" }, horzLines: { color: "rgba(42, 46, 57, 0.45)" } },
-        rightPriceScale: { borderColor: "#2a2e39" }, timeScale: { borderColor: "#2a2e39", timeVisible: false },
-        localization: { priceFormatter: p => `S/ ${p.toFixed(0)}` },
-        width: $("tv-trend-chart").clientWidth, height: 190
-      });
-
-      const items = state.trendMode === "groups"
-        ? ["diario", "principal", "secundario"].map(k => ({ id: k, name: MACRO_GROUPS[k].name, color: MACRO_GROUPS[k].color }))
-        : state.categories.filter(c => c.type === "expense").map(c => ({ id: c.id, name: `${c.emoji} ${c.name}`, color: c.color }));
-
-      const validIds = new Set(items.map(i => i.id));
-      if (![...state.activeTrendFilters].some(id => validIds.has(id))) state.activeTrendFilters = new Set(items.slice(0, 4).map(i => i.id));
-
-      const chipWrap = $("trend-chips"); chipWrap.innerHTML = "";
-      items.forEach(item => {
-        const isAct = state.activeTrendFilters.has(item.id);
-        const btn = document.createElement("button");
-        btn.className = `chip ${isAct ? "active" : ""}`;
-        btn.style.color = isAct ? item.color : "";
-        btn.innerHTML = `<span class="dot" style="background:${item.color}"></span>${item.name}`;
-        btn.onclick = () => {
-          if (state.activeTrendFilters.has(item.id)) state.activeTrendFilters.delete(item.id);
-          else state.activeTrendFilters.add(item.id);
-          renderChartsTab();
-        };
-        chipWrap.appendChild(btn);
-      });
-
-      const days = [], cur = new Date(start), endMs = Date.now();
-      while (cur.getTime() <= endMs) { days.push(dayKey(cur.getTime())); cur.setDate(cur.getDate() + 1); }
-      if (!days.length) days.push(dayKey(endMs));
-
-      items.filter(i => state.activeTrendFilters.has(i.id)).forEach(item => {
-        const series = trendChart.addLineSeries({ color: item.color, lineWidth: 2 });
-        let running = 0; const dailyTotals = {};
-        periodExpMovs.forEach(m => {
-          const cat = state.categories.find(c => c.id === m.catId);
-          const match = state.trendMode === "groups" ? (cat && cat.group === item.id) : (m.catId === item.id);
-          if (match) { const dk = dayKey(m.timestamp); dailyTotals[dk] = (dailyTotals[dk] || 0) + Number(m.amount); }
-        });
-        series.setData(days.map(d => { running += (dailyTotals[d] || 0); return { time: d, value: Number(running.toFixed(2)) }; }));
-      });
-      trendChart.timeScale().fitContent();
-    }
-
-    // Renderizar Informe Automático de Capital
-    renderCapitalReport({ start, startBal, curBal, pInc, pExp, prevInc, prevExp, label, prevLabel, periodExpMovs, stopLossLimit, curMonthSpend });
-  }
-
-  function renderCapitalReport({ start, startBal, curBal, pInc, pExp, prevInc, prevExp, label, prevLabel, periodExpMovs, stopLossLimit, curMonthSpend }) {
-    const capDiff = curBal - startBal;
-    const capPct = startBal > 0 ? (capDiff / startBal) * 100 : 0;
-    const pill = $("report-status-pill");
-    const lines = [];
-
-    // 1. Estado del capital vs cierre anterior
-    if (Math.abs(capPct) < 1 && Math.abs(capDiff) < 20) {
-      pill.className = "badge-flat"; pill.textContent = "⚖️ TE MANTIENES";
-      lines.push({ icon: "⚖️", text: `<strong>Capital estable:</strong> En ${label} te mantienes prácticamente igual respecto al cierre de ${prevLabel} (variación de ${capDiff >= 0 ? "+" : ""}${fmtS(capDiff)}).` });
-    } else if (capDiff > 0) {
-      pill.className = "badge-up"; pill.textContent = `▲ SUBISTE +${capPct.toFixed(1)}%`;
-      lines.push({ icon: "📈", text: `<strong>Subiste en capital:</strong> Creciste <span style="color:var(--green-bright); font-weight:700;">+${fmtS(capDiff)} (+${capPct.toFixed(1)}%)</span> respecto a cómo cerró ${prevLabel} (${fmtS(startBal)} → ${fmtS(curBal)}).` });
-    } else {
-      pill.className = "badge-down"; pill.textContent = `▼ BAJASTE ${capPct.toFixed(1)}%`;
-      lines.push({ icon: "📉", text: `<strong>Bajaste en capital:</strong> Disminuiste <span style="color:var(--red); font-weight:700;">${fmtS(capDiff)} (${capPct.toFixed(1)}%)</span> frente al cierre de ${prevLabel} (${fmtS(startBal)} → ${fmtS(curBal)}).` });
-    }
-
-    // 2. Gasto más fuerte y día pico
-    if (periodExpMovs.length > 0) {
-      const maxTx = periodExpMovs.reduce((a, b) => Number(b.amount) > Number(a.amount) ? b : a);
-      const maxCat = state.categories.find(c => c.id === maxTx.catId) || { emoji: "📦", name: "Otros" };
-      lines.push({
-        icon: "💥",
-        text: `<strong>Gasto más fuerte de ${label}:</strong> Fue el <strong>${fmtDate(maxTx.timestamp)}</strong> por <strong style="color:var(--red);">${fmtS(maxTx.amount)}</strong> en ${maxCat.emoji} ${maxCat.name}${maxTx.desc ? ` ("${maxTx.desc}")` : ""}.`
-      });
-
-      // Día acumulado más pesado
-      const dayTotals = {};
-      periodExpMovs.forEach(m => { const dk = dayKey(m.timestamp); dayTotals[dk] = (dayTotals[dk] || 0) + Number(m.amount); });
-      const peakEntry = Object.entries(dayTotals).sort((a, b) => b[1] - a[1])[0];
-      if (peakEntry && peakEntry[1] > Number(maxTx.amount) + 0.01) {
-        const [y, m, d] = peakEntry[0].split("-");
-        lines.push({ icon: "📅", text: `<strong>Día de mayor salida:</strong> El <strong>${d}/${m}/${y}</strong> acumularon un total de <strong>${fmtS(peakEntry[1])}</strong> entre varios consumos.` });
-      }
-
-      // Categoría dominante
-      const catTotals = {};
-      let secTotal = 0;
-      periodExpMovs.forEach(m => {
-        catTotals[m.catId] = (catTotals[m.catId] || 0) + Number(m.amount);
-        const c = state.categories.find(x => x.id === m.catId);
-        if (c && c.group === "secundario") secTotal += Number(m.amount);
-      });
-      const topCatEntry = Object.entries(catTotals).sort((a, b) => b[1] - a[1])[0];
-      const topCat = state.categories.find(c => c.id === topCatEntry[0]) || { emoji: "📦", name: "Otros" };
-      const topPct = pExp > 0 ? (topCatEntry[1] / pExp) * 100 : 0;
-      lines.push({ icon: topCat.emoji, text: `<strong>Mayor peso del gasto:</strong> ${topCat.name} representa el <strong>${topPct.toFixed(0)}%</strong> de lo gastado en ${label} (${fmtS(topCatEntry[1])}).` });
-
-      // Ritmo diario y sugerencia inteligente
-      const daysElapsed = Math.max(1, Math.ceil((Date.now() - start) / 86400000));
-      const dailyAvg = pExp / daysElapsed;
-      const now = new Date();
-      const totalDaysMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-      const projectedMonth = (curMonthSpend / Math.max(1, now.getDate())) * totalDaysMonth;
-
-      let sug = "";
-      if (stopLossLimit > 0 && curMonthSpend >= stopLossLimit) {
-        sug = `Ya superaron el Stop Loss del mes (${fmtS(stopLossLimit)}). Sugerencia: frenar salidas y compras no esenciales hasta el próximo cierre.`;
-      } else if (stopLossLimit > 0 && projectedMonth > stopLossLimit) {
-        sug = `Gastan un promedio de <strong>${fmtS(dailyAvg)}/día</strong>. A este ritmo cerrarían el mes en ~${fmtS(projectedMonth)} y pasarían su Stop Loss (${fmtS(stopLossLimit)}). Moderen ${secTotal > 0 ? "los gastos secundarios o antojos" : topCat.name}.`;
-      } else if (pInc > 0 && pExp > pInc) {
-        sug = `En ${label} salió más dinero del que ingresó (-${fmtS(pExp - pInc)}). Conviene revisar si hubo un pago fuerte puntual o recortar en ${topCat.name}.`;
-      } else if (prevExp > 0 && pExp < prevExp * 0.9) {
-        sug = `¡Excelente control! Llevan un <strong>${(((prevExp - pExp)/prevExp)*100).toFixed(0)}% menos</strong> de gasto que ${prevLabel} (promedio ${fmtS(dailyAvg)}/día). Sigan así para cerrar con mayor capital.`;
-      } else {
-        sug = `Mantienen un ritmo diario de <strong>${fmtS(dailyAvg)}/día</strong>. ${pInc > pExp ? `Están reteniendo un ${((1 - pExp/pInc)*100).toFixed(0)}% de sus ingresos como ahorro.` : `Anoten cada gasto pequeño para mantener el control.`}`;
-      }
-      lines.push({ icon: "💡", text: `<strong>Sugerencia:</strong> ${sug}`, isSug: true });
-    } else {
-      lines.push({ icon: "💡", text: `<strong>Sugerencia:</strong> Aún no registran gastos en ${label}. Toca el botón <strong>+</strong> para empezar a trazar tu curva.`, isSug: true });
-    }
-
-    $("report-lines").innerHTML = lines.map(l => `
-      <div class="report-row ${l.isSug ? "suggestion" : ""}">
-        <span class="report-icon">${l.icon}</span>
-        <div>${l.text}</div>
-      </div>
-    `).join("");
-  }
-
-  function renderDonutTab() {
-    const { start } = getPeriodRanges(state.timeframe);
-    const periodExp = state.movements.filter(m => m.type === "expense" && m.timestamp >= start);
-    const totalExp = periodExp.reduce((s, m) => s + Number(m.amount), 0);
-    $("dist-total").textContent = fmtS(totalExp);
-
-    const userTotals = {};
-    periodExp.forEach(m => { const k = m.userName || "Usuario"; userTotals[k] = (userTotals[k] || 0) + Number(m.amount); });
-    $("user-split-summary").innerHTML = Object.entries(userTotals).map(([u, v]) => {
-      const p = totalExp > 0 ? (v / totalExp) * 100 : 0;
-      return `<span>👤 <strong>${u}:</strong> ${fmtS(v)} (${p.toFixed(0)}%)</span>`;
-    }).join("") || "<span>Sin gastos en este periodo</span>";
-
-    const buckets = {};
-    periodExp.forEach(m => {
-      const cat = state.categories.find(c => c.id === m.catId) || { id: m.catId, emoji: "📦", name: "Otros", group: "secundario", color: "#94a3b8" };
-      const key = state.distMode === "cats" ? cat.id : cat.group;
-      if (!buckets[key]) {
-        buckets[key] = state.distMode === "cats"
-          ? { id: cat.id, label: `${cat.emoji} ${cat.name}`, color: cat.color, val: 0 }
-          : { id: cat.group, label: MACRO_GROUPS[cat.group]?.name || cat.group, color: MACRO_GROUPS[cat.group]?.color || "#94a3b8", val: 0 };
-      }
-      buckets[key].val += Number(m.amount);
-    });
-
-    const sortedBuckets = Object.values(buckets).sort((a, b) => b.val - a.val);
-    const svg = $("donut-svg");
-    svg.innerHTML = `<circle cx="21" cy="21" r="15.915" fill="transparent" stroke="#1a2030" stroke-width="5.8"></circle>`;
-    let offset = 0;
-    sortedBuckets.forEach(b => {
-      const pct = totalExp > 0 ? (b.val / totalExp) * 100 : 0;
-      const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-      c.setAttribute("cx", "21"); c.setAttribute("cy", "21"); c.setAttribute("r", "15.915");
-      c.setAttribute("fill", "transparent"); c.setAttribute("stroke", b.color);
-      c.setAttribute("stroke-width", "5.8");
-      c.setAttribute("stroke-dasharray", `${pct} ${100 - pct}`);
-      c.setAttribute("stroke-dashoffset", String(-offset));
-      svg.appendChild(c);
-      offset += pct;
-    });
-
-    const distList = $("dist-list");
-    distList.innerHTML = sortedBuckets.length ? "" : `<div style="text-align:center; color:var(--muted); font-size:13px; padding:16px;">No hay gastos en este periodo</div>`;
-    sortedBuckets.forEach(b => {
-      const pct = totalExp > 0 ? (b.val / totalExp) * 100 : 0;
-      const row = document.createElement("div");
-      row.className = "cat-row";
-      row.innerHTML = `
-        <div style="flex:1;">
-          <div style="display:flex; justify-content:space-between; font-size:13px; font-weight:700;">
-            <span>${b.label}</span>
-            <span class="tabular">${fmtS(b.val)} <span style="color:var(--cyan);">(${pct.toFixed(1)}%)</span></span>
-          </div>
-          <div class="progress-track" style="height:5px; margin-top:6px;">
-            <div class="progress-fill" style="width:${pct}%; background:${b.color};"></div>
-          </div>
-        </div>
-      `;
-      if (state.distMode === "cats") row.onclick = () => openCategoryLedger(b.id);
-      distList.appendChild(row);
-    });
-  }
-
-  function renderRecordsTab() {
-    const { start } = getPeriodRanges(state.timeframe);
-    const catSel = $("filter-cat"), curCat = catSel.value;
-    catSel.innerHTML = `<option value="all">Todas las categorías</option>` + state.categories.map(c => `<option value="${c.id}">${c.emoji} ${c.name}</option>`).join("");
-    catSel.value = curCat || "all";
-
-    const usrSel = $("filter-user"), curUsr = usrSel.value;
-    const names = [...new Set(state.movements.map(m => m.userName).filter(Boolean))];
-    usrSel.innerHTML = `<option value="all">Todos los usuarios</option>` + names.map(n => `<option value="${n}">👤 ${n}</option>`).join("");
-    usrSel.value = curUsr || "all";
-
-    const search = ($("filter-search").value || "").toLowerCase();
-    const list = [...state.movements]
-      .filter(m => m.timestamp >= start)
-      .sort((a, b) => b.timestamp - a.timestamp)
-      .filter(m => {
-        if (catSel.value !== "all" && m.catId !== catSel.value) return false;
-        if (usrSel.value !== "all" && m.userName !== usrSel.value) return false;
-        if (search && !`${m.desc || ""} ${m.amount} ${m.userName || ""}`.toLowerCase().includes(search)) return false;
-        return true;
-      });
-
-    let sumInc = 0, sumExp = 0;
-    list.forEach(m => { if (m.type === "income") sumInc += Number(m.amount); else sumExp += Number(m.amount); });
-    $("rec-inc").textContent = `+${fmtS(sumInc)}`;
-    $("rec-exp").textContent = `-${fmtS(sumExp)}`;
-
-    const byDay = {};
-    list.forEach(m => {
-      const dk = dayKey(m.timestamp);
-      if (!byDay[dk]) byDay[dk] = [];
-      byDay[dk].push(m);
-    });
-
-    const container = $("history-list");
-    container.innerHTML = Object.keys(byDay).length ? "" : `<div style="text-align:center; color:var(--muted); padding:20px; font-size:13px;">Sin registros en este periodo</div>`;
-
-    Object.entries(byDay).forEach(([dk, items]) => {
-      const dayExp = items.filter(x => x.type === "expense").reduce((s, x) => s + Number(x.amount), 0);
-      const dayInc = items.filter(x => x.type === "income").reduce((s, x) => s + Number(x.amount), 0);
-      const groupDiv = document.createElement("div");
-      groupDiv.className = "day-group";
-      groupDiv.innerHTML = `
-        <div class="day-header">
-          <span>📅 ${prettyDayLabel(dk)} (${dk.split("-").reverse().slice(0,2).join("/")})</span>
-          <span class="tabular" style="font-size:11px; color:var(--text);">
-            ${dayInc > 0 ? `<span style="color:var(--green-bright);">+${fmtS(dayInc)}</span> ` : ""}
-            ${dayExp > 0 ? `<span style="color:var(--red);">-${fmtS(dayExp)}</span>` : ""}
-          </span>
-        </div>
-      `;
-      items.forEach(m => {
-        const cat = state.categories.find(c => c.id === m.catId) || { emoji: "📦", name: "Otros" };
-        const el = document.createElement("div");
-        el.className = "tx-item";
-        el.innerHTML = `
-          <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:0;">
-            <div class="tx-emoji">${cat.emoji}</div>
-            <div style="min-width:0;">
-              <div style="font-size:13px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                ${cat.name} ${m.desc ? `<span style="font-weight:400; color:var(--muted);">· ${m.desc}</span>` : ""}
-              </div>
-              <div style="font-size:11px; color:var(--muted); margin-top:2px;">
-                ${fmtTime(m.timestamp)} · <span style="color:${m.userColor || "var(--cyan)"}; font-weight:600;">${m.userName || "Pareja"}</span>
-              </div>
-            </div>
-          </div>
-          <div style="text-align:right; flex-shrink:0;">
-            <div class="tabular" style="font-size:14px; font-weight:800; color:${m.type === "income" ? "var(--green-bright)" : "var(--red)"};">
-              ${m.type === "income" ? "+" : "-"}${fmtS(m.amount)}
-            </div>
-            <div style="font-size:10px; color:var(--muted);">Editar ✎</div>
-          </div>
-        `;
-        el.onclick = () => openTxModal(m);
-        groupDiv.appendChild(el);
-      });
-      container.appendChild(groupDiv);
-    });
-  }
-
-  function renderSettingsTab() {
-    $("input-init-capital").value = state.initialCapital;
-    const catWrap = $("settings-cat-list"); catWrap.innerHTML = "";
-    state.categories.forEach(c => {
-      const div = document.createElement("div");
-      div.style.cssText = "display:flex; align-items:center; justify-content:space-between; padding:8px; background:var(--panel-2); border-radius:8px; margin-bottom:6px;";
-      div.innerHTML = `<div style="font-size:13px;"><span style="font-size:18px; margin-right:6px;">${c.emoji}</span><strong>${c.name}</strong> <span style="font-size:11px; color:var(--muted);">(${MACRO_GROUPS[c.group]?.name || c.group})</span></div><button class="btn btn-ghost btn-sm" style="color:var(--red);">✕</button>`;
-      div.querySelector("button").onclick = async () => {
-        if (state.categories.length <= 2) return toast("Deja al menos 2 categorías");
-        state.categories = state.categories.filter(x => x.id !== c.id);
-        await saveConfigCloud(); toast("Categoría eliminada");
-      };
-      catWrap.appendChild(div);
-    });
-
-    const famWrap = $("family-list"); famWrap.innerHTML = "";
-    Object.values(state.usersMap).forEach(u => {
-      const div = document.createElement("div");
-      div.style.cssText = "display:flex; align-items:center; gap:8px; padding:8px; background:var(--panel-2); border-radius:8px; margin-bottom:6px; font-size:13px;";
-      div.innerHTML = `<span class="dot" style="background:${u.color || "#38bdf8"}; width:10px; height:10px;"></span><strong>${u.name}</strong><span style="color:var(--muted); font-size:11px;">${u.email || ""}</span>`;
-      famWrap.appendChild(div);
-    });
-  }
-
-  // ==================== RUEDITAS Y REGISTRO RÁPIDO ====================
-  document.querySelectorAll(".wheel-col").forEach(col => {
-    col.innerHTML = `<div class="wheel-pad"></div>` + Array.from({ length: 10 }, (_, d) => `<div class="wheel-digit">${d}</div>`).join("") + `<div class="wheel-pad"></div>`;
-    col.addEventListener("scroll", () => $("wheel-preview").textContent = fmtS(getWheelAmount()));
-  });
-
-  function getWheelAmount() {
-    if (useKeypad) return Math.max(0, Number($("direct-amount").value || 0));
-    const digits = [...document.querySelectorAll(".wheel-col")].map(col => Math.min(9, Math.max(0, Math.round(col.scrollTop / 42))));
-    return Number((Number(digits.slice(0, 4).join("")) + Number(digits.slice(4, 6).join("")) / 100).toFixed(2));
-  }
-
-  function setWheelsFromAmount(amount) {
-    const [s, c] = Math.min(9999.99, Math.max(0, Number(amount || 0))).toFixed(2).split(".");
-    const str = s.padStart(4, "0") + c.padStart(2, "0");
-    requestAnimationFrame(() => {
-      document.querySelectorAll(".wheel-col").forEach((col, i) => { col.scrollTop = Number(str[i]) * 42; });
-      $("wheel-preview").textContent = fmtS(getWheelAmount());
-    });
-  }
-
-  function renderTxCategories() {
-    const grid = $("tx-cat-grid"), cats = state.categories.filter(c => c.type === txType);
-    if (!cats.some(c => c.id === selectedCatId) && cats.length) selectedCatId = cats[0].id;
-    grid.innerHTML = "";
-    cats.forEach(c => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = `emoji-cat-btn ${c.id === selectedCatId ? "active" : ""}`;
-      btn.innerHTML = `<span>${c.emoji}</span><span>${c.name}</span>`;
-      btn.onclick = () => { selectedCatId = c.id; renderTxCategories(); };
-      grid.appendChild(btn);
-    });
-  }
-
-  function openTxModal(existing = null) {
-    editingTxId = existing ? existing.id : null;
-    txType = existing ? existing.type : "expense";
-    selectedCatId = existing ? existing.catId : "comida";
-    $("tx-modal-title").textContent = existing ? "Editar Registro" : "Anotar Movimiento";
-    $("btn-delete-tx").classList.toggle("hidden", !existing);
-    $("tx-desc").value = existing ? (existing.desc || "") : "";
-    $("tx-datetime").value = toLocalISO(existing ? existing.timestamp : Date.now());
-    setTxTypeUI(txType);
-    useKeypad = existing && Number(existing.amount) > 9999;
-    $("wheel-box").classList.toggle("hidden", useKeypad);
-    $("keypad-box").classList.toggle("hidden", !useKeypad);
-    $("direct-amount").value = existing ? existing.amount : "";
-    $("modal-tx").classList.remove("hidden");
-    setWheelsFromAmount(existing ? existing.amount : 0);
-  }
-
-  function setTxTypeUI(type) {
-    txType = type;
-    $("type-expense").style.cssText = type === "expense" ? "background:var(--red); color:#fff;" : "";
-    $("type-income").style.cssText = type === "income" ? "background:var(--green); color:#fff;" : "";
-    renderTxCategories();
-  }
-
-  $("type-expense").onclick = () => setTxTypeUI("expense");
-  $("type-income").onclick = () => setTxTypeUI("income");
-  $("btn-open-add").onclick = () => openTxModal(null);
-  $("btn-close-tx").onclick = () => $("modal-tx").classList.add("hidden");
-  $("btn-toggle-keypad").onclick = () => {
-    const cur = getWheelAmount(); useKeypad = !useKeypad;
-    $("wheel-box").classList.toggle("hidden", useKeypad);
-    $("keypad-box").classList.toggle("hidden", !useKeypad);
-    $("btn-toggle-keypad").textContent = useKeypad ? "🎡 Rueditas" : "⌨️ Digitar";
-    if (useKeypad) { $("direct-amount").value = cur > 0 ? cur : ""; $("direct-amount").focus(); }
-    else setWheelsFromAmount(cur);
-  };
-  $("direct-amount").addEventListener("input", () => $("wheel-preview").textContent = fmtS(getWheelAmount()));
-
-  $("btn-save-tx").onclick = async () => {
-    const amount = getWheelAmount();
-    if (amount <= 0) return toast("Ingresa un monto mayor a S/ 0");
-    const payload = {
-      type: txType, amount, catId: selectedCatId, desc: $("tx-desc").value.trim(),
-      timestamp: new Date($("tx-datetime").value).getTime() || Date.now(),
-      userId: state.user.uid, userName: state.user.name, userColor: state.user.color || "#38bdf8"
-    };
-    if (IS_DEMO) {
-      if (editingTxId) { const i = state.movements.findIndex(m => m.id === editingTxId); if (i >= 0) state.movements[i] = { ...state.movements[i], ...payload }; }
-      else state.movements.push({ id: "m_" + Date.now(), ...payload });
-      saveDemo(); renderAll();
-    } else {
-      if (editingTxId) await updateDoc(doc(db, "portfolios", PORTFOLIO_ID, "movements", editingTxId), payload);
-      else await addDoc(collection(db, "portfolios", PORTFOLIO_ID, "movements"), payload);
-    }
-    $("modal-tx").classList.add("hidden");
-    toast(editingTxId ? "✅ Registro actualizado" : "✅ Guardado");
-  };
-
-  $("btn-delete-tx").onclick = async () => {
-    if (!editingTxId) return;
-    if (IS_DEMO) { state.movements = state.movements.filter(m => m.id !== editingTxId); saveDemo(); renderAll(); }
-    else await deleteDoc(doc(db, "portfolios", PORTFOLIO_ID, "movements", editingTxId));
-    $("modal-tx").classList.add("hidden"); toast("🗑️ Eliminado");
-  };
-
-  // ==================== STOP LOSS & EXCEL ====================
-  $("btn-config-sl").onclick = () => {
-    $("sl-prev-month").value = getLastMonthSpend().toFixed(2);
-    $("sl-reduce").value = state.stopLossReduce || 300;
-    const upd = () => $("sl-preview-limit").textContent = fmtS(Math.max(0, Number($("sl-prev-month").value||0) - Number($("sl-reduce").value||0)));
-    $("sl-prev-month").oninput = upd; $("sl-reduce").oninput = upd; upd();
-    $("modal-sl").classList.remove("hidden");
-  };
-  $("btn-close-sl").onclick = () => $("modal-sl").classList.add("hidden");
-  $("btn-save-sl").onclick = async () => {
-    state.stopLossPrevOverride = Number($("sl-prev-month").value || 0);
-    state.stopLossReduce = Number($("sl-reduce").value || 0);
-    await saveConfigCloud(); $("modal-sl").classList.add("hidden");
-    toast("🛑 Línea Stop Loss actualizada");
-  };
-
-  function buildExcelText(movements) {
-    const header = "Fecha\tHora\tCategoría\tGrupo\tTipo\tDescripción\tMonto (S/)\tUsuario";
-    const rows = [...movements].sort((a, b) => a.timestamp - b.timestamp).map(m => {
-      const cat = state.categories.find(c => c.id === m.catId) || { emoji: "📦", name: "Otros", group: "secundario" };
-      return `${fmtDate(m.timestamp)}\t${fmtTime(m.timestamp)}\t${cat.emoji} ${cat.name}\t${MACRO_GROUPS[cat.group]?.name || cat.group}\t${m.type==="income"?"Ingreso":"Gasto"}\t${(m.desc||"-").replace(/\t|\n/g," ")}\t${Number(m.amount).toFixed(2)}\t${m.userName||"Pareja"}`;
-    });
-    return [header, ...rows].join("\n");
-  }
-  function showExcelModal(txt) { $("excel-textarea").value = txt; $("modal-excel").classList.remove("hidden"); }
-
-  function openCategoryLedger(catId) {
-    const cat = state.categories.find(c => c.id === catId) || { emoji: "📦", name: "Otros" };
-    const { start } = getPeriodRanges(state.timeframe);
-    const list = state.movements.filter(m => m.catId === catId && m.timestamp >= start).sort((a, b) => b.timestamp - a.timestamp);
-    $("ledger-title").textContent = `${cat.emoji} ${cat.name}`;
-    $("ledger-total").textContent = `Total: ${fmtS(list.reduce((s, m) => s + Number(m.amount), 0))}`;
-    const wrap = $("ledger-list"); wrap.innerHTML = "";
-    list.forEach(m => {
-      const row = document.createElement("div"); row.className = "tx-item";
-      row.innerHTML = `<div><div style="font-size:13px;font-weight:700;">${m.desc || cat.name}</div><div style="font-size:11px;color:var(--muted);">${fmtDate(m.timestamp)} ${fmtTime(m.timestamp)} · ${m.userName||"Pareja"}</div></div><div class="tabular" style="font-weight:800;color:var(--red);">-${fmtS(m.amount)}</div>`;
-      row.onclick = () => { $("modal-cat-ledger").classList.add("hidden"); openTxModal(m); };
-      wrap.appendChild(row);
-    });
-    $("btn-copy-cat-excel").onclick = () => showExcelModal(buildExcelText(list));
-    $("modal-cat-ledger").classList.remove("hidden");
-  }
-
-  $("btn-close-ledger").onclick = () => $("modal-cat-ledger").classList.add("hidden");
-  $("btn-close-excel").onclick = () => $("modal-excel").classList.add("hidden");
-  $("btn-export-all-text").onclick = () => { const { start } = getPeriodRanges(state.timeframe); showExcelModal(buildExcelText(state.movements.filter(m => m.timestamp >= start))); };
-  $("btn-export-settings-excel").onclick = () => showExcelModal(buildExcelText(state.movements));
-  $("btn-copy-textarea").onclick = async () => {
-    try { await navigator.clipboard.writeText($("excel-textarea").value); toast("📋 ¡Copiado! Pega directo en Excel"); }
-    catch { $("excel-textarea").select(); document.execCommand("copy"); toast("📋 Copiado"); }
-  };
-
-  // ==================== NAVEGACIÓN Y AJUSTES ====================
-  document.querySelectorAll(".nav-item").forEach(btn => {
-    btn.onclick = () => {
-      const tab = btn.dataset.tab;
-      document.querySelectorAll(".nav-item").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      ["charts", "donuts", "records", "settings"].forEach(t => $(`tab-${t}`).classList.toggle("hidden", t !== tab));
-      renderAll();
-    };
-  });
-
-  document.querySelectorAll(".seg-btn[data-tf]").forEach(btn => {
-    btn.onclick = () => {
-      state.timeframe = btn.dataset.tf;
-      document.querySelectorAll(".seg-btn[data-tf]").forEach(b => b.classList.toggle("active", b.dataset.tf === state.timeframe));
-      renderAll();
-    };
-  });
-
-  document.querySelectorAll(".pip-btn").forEach(btn => {
-    btn.onclick = () => {
-      state.pipStep = btn.dataset.pip;
-      document.querySelectorAll(".pip-btn").forEach(b => b.classList.toggle("active", b.dataset.pip === state.pipStep));
-      renderChartsTab();
-    };
-  });
-
-  $("trend-mode-groups").onclick = () => { state.trendMode = "groups"; $("trend-mode-groups").classList.add("active"); $("trend-mode-cats").classList.remove("active"); renderChartsTab(); };
-  $("trend-mode-cats").onclick = () => { state.trendMode = "cats"; $("trend-mode-cats").classList.add("active"); $("trend-mode-groups").classList.remove("active"); renderChartsTab(); };
-  $("dist-mode-cats").onclick = () => { state.distMode = "cats"; $("dist-mode-cats").classList.add("active"); $("dist-mode-groups").classList.remove("active"); renderDonutTab(); };
-  $("dist-mode-groups").onclick = () => { state.distMode = "groups"; $("dist-mode-groups").classList.add("active"); $("dist-mode-cats").classList.remove("active"); renderDonutTab(); };
-  ["filter-cat", "filter-user", "filter-search"].forEach(id => $(id).addEventListener("input", renderRecordsTab));
-
-  $("btn-save-capital").onclick = async () => { state.initialCapital = Number($("input-init-capital").value || 0); await saveConfigCloud(); toast("🏦 Capital inicial guardado"); };
-  $("btn-new-cat").onclick = () => $("modal-new-cat").classList.remove("hidden");
-  $("btn-close-new-cat").onclick = () => $("modal-new-cat").classList.add("hidden");
-  $("btn-save-new-cat").onclick = async () => {
-    const emoji = $("nc-emoji").value.trim() || "🏷️", name = $("nc-name").value.trim(), group = $("nc-group").value, color = $("nc-color").value;
-    if (!name) return toast("Escribe el nombre");
-    state.categories.push({ id: "cat_" + Date.now(), emoji, name, group, type: group === "ingreso" ? "income" : "expense", color });
-    await saveConfigCloud(); $("nc-emoji").value = ""; $("nc-name").value = ""; $("modal-new-cat").classList.add("hidden"); toast("✅ Categoría creada");
-  };
-
-  $("btn-new-member").onclick = () => $("modal-member").classList.remove("hidden");
-  $("btn-close-member").onclick = () => $("modal-member").classList.add("hidden");
-  $("btn-save-member").onclick = async () => {
-    const name = $("mem-name").value.trim(), userVal = $("mem-user").value.trim(), pass = $("mem-pass").value, color = $("mem-color").value;
-    if (!name || !userVal || pass.length < 6) return toast("Completa nombre, usuario y clave (6+ caracteres)");
-    if (IS_DEMO) { const uid = "u_" + Date.now(); state.usersMap[uid] = { uid, name, email: normalizeEmail(userVal), color }; saveDemo(); renderSettingsTab(); $("modal-member").classList.add("hidden"); return toast("✅ Agregado (Demo)"); }
-    try {
-      const secApp = initializeApp(firebaseConfig, "Sec_" + Date.now());
-      const secAuth = getAuth(secApp);
-      const email = normalizeEmail(userVal);
-      const cred = await createUserWithEmailAndPassword(secAuth, email, pass);
-      await setDoc(doc(db, "portfolios", PORTFOLIO_ID, "users", cred.user.uid), { uid: cred.user.uid, name, email, color });
-      await signOut(secAuth);
-      $("modal-member").classList.add("hidden");
-      toast(`✅ ${name} ya puede entrar desde su celular`);
-    } catch (e) { toast("❌ Error: " + e.message); }
-  };
-
-  $("btn-logout").onclick = async () => {
-    localStorage.removeItem("fv_login_ts"); localStorage.removeItem("fv_demo_active");
-    if (!IS_DEMO && auth) await signOut(auth);
-    showLogin();
-  };
-</script>
+  <div style="margin-bottom:10px;"><label style="font-size:12px; color:var(--muted);">Gasto total mes pasado (S/)</label><input id="sl-prev-month" type="number" step="0.01" /></div>
+  <div style="margin-bottom:12px;"><label style="font-size:12px; color:var(--muted);">¿Cuánto reduces este mes? (ej. 300)</label><input id="sl-reduce" type="number" step="1" /></div>
+  <div style="background:#0b0e14; border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:14px; text-align:center;">
+    <div style="font-size:11px; color:var(--muted);">Tu línea límite del mes será:</div>
+    <div id="sl-preview-limit" class="tabular" style="font-size:24px; font-weight:800; color:var(--red);">S/ 0.00</div>
+  </div>
+  <button id="btn-save-sl" class="btn btn-red" style="width:100%;">Marcar Línea</button>
+</div></div>
+
+<div id="modal-cat-ledger" class="modal-backdrop hidden"><div class="modal-sheet">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+    <div id="ledger-title" style="font-size:16px; font-weight:800;"></div>
+    <button class="btn btn-ghost btn-sm" id="btn-close-ledger">✕</button>
+  </div>
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+    <span id="ledger-total" class="tabular" style="font-size:14px; font-weight:700; color:var(--cyan);"></span>
+    <button id="btn-copy-cat-excel" class="btn btn-green btn-sm">📋 Copiar texto Excel</button>
+  </div>
+  <div id="ledger-list"></div>
+</div></div>
+
+<div id="modal-excel" class="modal-backdrop hidden"><div class="modal-sheet">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+    <div style="font-size:15px; font-weight:800;">📋 Texto para Excel</div>
+    <button class="btn btn-ghost btn-sm" id="btn-close-excel">✕</button>
+  </div>
+  <textarea id="excel-textarea" rows="9" readonly style="width:100%; background:#0b0e14; color:var(--text); border:1px solid var(--border); border-radius:10px; padding:10px; font-family:monospace; font-size:11px;"></textarea>
+  <button id="btn-copy-textarea" class="btn btn-primary" style="width:100%; margin-top:10px;">Copiar Todo</button>
+</div></div>
+
+<div id="modal-new-cat" class="modal-backdrop hidden"><div class="modal-sheet">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+    <div style="font-size:16px; font-weight:800;">🏷️ Nueva Categoría</div>
+    <button class="btn btn-ghost btn-sm" id="btn-close-new-cat">✕</button>
+  </div>
+  <div style="display:flex; gap:8px; margin-bottom:10px;"><input id="nc-emoji" type="text" placeholder="🚕" style="width:90px; text-align:center; font-size:20px;" maxlength="4" /><input id="nc-name" type="text" placeholder="Nombre" /></div>
+  <div style="margin-bottom:10px;"><select id="nc-group"><option value="diario">Día a día</option><option value="principal">Gastos Principales</option><option value="secundario">Gastos Secundarios</option><option value="ingreso">Ingresos (+)</option></select></div>
+  <div style="margin-bottom:14px;"><input id="nc-color" type="color" value="#38bdf8" style="height:44px; padding:4px;" /></div>
+  <button id="btn-save-new-cat" class="btn btn-green" style="width:100%;">Crear Categoría</button>
+</div></div>
+
+<div id="modal-member" class="modal-backdrop hidden"><div class="modal-sheet">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+    <div style="font-size:16px; font-weight:800;">👨‍👩‍👧 Agregar Integrante</div>
+    <button class="btn btn-ghost btn-sm" id="btn-close-member">✕</button>
+  </div>
+  <div style="margin-bottom:8px;"><input id="mem-name" type="text" placeholder="Nombre (ej. Ana o Hija)" /></div>
+  <div style="margin-bottom:8px;"><input id="mem-user" type="text" placeholder="Usuario o Correo" /></div>
+  <div style="margin-bottom:8px;"><input id="mem-pass" type="password" placeholder="Contraseña (6+ caracteres)" /></div>
+  <div style="margin-bottom:14px;"><input id="mem-color" type="color" value="#ec4899" style="height:42px; padding:4px;" /></div>
+  <button id="btn-save-member" class="btn btn-primary" style="width:100%;">Crear Usuario</button>
+</div></div>
+
+<script type="module" src="./app.js"></script>
 </body>
 </html>
