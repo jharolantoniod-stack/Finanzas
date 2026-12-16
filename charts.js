@@ -1,3 +1,5 @@
+import { renderCapitalReport } from './report.js';
+
 export const MACRO_GROUPS = {
   diario: { name: "Día a día", color: "#38bdf8" },
   principal: { name: "Gastos Principales", color: "#f59e0b" },
@@ -41,9 +43,7 @@ export function getPeriodRanges(tf) {
 }
 
 export function getLastMonthSpend(state) {
-  const now = new Date();
-  const s = new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime();
-  const e = new Date(now.getFullYear(), now.getMonth(), 1).getTime() - 1;
+  const now = new Date(), s = new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime(), e = new Date(now.getFullYear(), now.getMonth(), 1).getTime() - 1;
   const calc = state.movements.filter(m => m.type === "expense" && m.timestamp >= s && m.timestamp <= e).reduce((a, m) => a + Number(m.amount), 0);
   return calc > 0 ? calc : (state.stopLossPrevOverride !== null ? Number(state.stopLossPrevOverride) : 2000);
 }
@@ -52,7 +52,7 @@ const $ = id => document.getElementById(id);
 let mainChart, mainSeries, slChart, slSeries, trendChart, mainPL = [], slPL = [];
 
 export function initCharts() {
-  if (mainChart) return;
+  if (mainChart || typeof LightweightCharts === "undefined") return;
   const opts = {
     layout: { background: { color: "#131722" }, textColor: "#848e9c", fontSize: 11 },
     grid: { vertLines: { color: "rgba(42,46,57,0.45)" }, horzLines: { color: "rgba(42,46,57,0.45)" } },
@@ -63,10 +63,7 @@ export function initCharts() {
   };
   mainChart = LightweightCharts.createChart($("tv-main-chart"), { ...opts, width: $("tv-main-chart").clientWidth, height: 220 });
   mainSeries = mainChart.addAreaSeries({ lineColor: "#089981", topColor: "rgba(8,153,129,0.38)", bottomColor: "rgba(8,153,129,0.02)", lineWidth: 2 });
-  mainChart.subscribeCrosshairMove(p => {
-    const v = p.time && p.seriesData ? p.seriesData.get(mainSeries) : null;
-    $("crosshair-val").textContent = v ? fmtS(v.value) : "--";
-  });
+  mainChart.subscribeCrosshairMove(p => { const v = p.time && p.seriesData ? p.seriesData.get(mainSeries) : null; $("crosshair-val").textContent = v ? fmtS(v.value) : "--"; });
   slChart = LightweightCharts.createChart($("tv-sl-chart"), { ...opts, width: $("tv-sl-chart").clientWidth, height: 130 });
   slSeries = slChart.addAreaSeries({ lineColor: "#f23645", topColor: "rgba(242,54,69,0.3)", bottomColor: "rgba(242,54,69,0.02)", lineWidth: 2 });
   trendChart = LightweightCharts.createChart($("tv-trend-chart"), { ...opts, width: $("tv-trend-chart").clientWidth, height: 190, timeScale: { borderColor: "#2a2e39", timeVisible: false } });
@@ -103,22 +100,14 @@ export function renderChartsTab(state) {
       if (m.type === "income") pInc += amt; else { pExp += amt; cumSpend += amt; periodExpMovs.push(m); }
       let t = Math.floor(m.timestamp / 1000); if (t <= prevT) t = prevT + 1; prevT = t;
       if (!eqPts.length) { eqPts.push({ time: t - 1, value: startBal }); slPts.push({ time: t - 1, value: 0 }); }
-      eqPts.push({ time: t, value: Number(curBal.toFixed(2)) });
-      slPts.push({ time: t, value: Number(cumSpend.toFixed(2)) });
+      eqPts.push({ time: t, value: Number(curBal.toFixed(2)) }); slPts.push({ time: t, value: Number(cumSpend.toFixed(2)) });
     } else if (m.timestamp >= prevStart && m.timestamp <= prevEnd && m.type === "expense") prevExp += amt;
   });
 
-  if (!eqPts.length) {
-    const t = Math.floor(Date.now() / 1000);
-    eqPts.push({ time: t - 3600, value: startBal }, { time: t, value: curBal });
-    slPts.push({ time: t - 3600, value: 0 }, { time: t, value: 0 });
-  }
-
+  if (!eqPts.length) { const t = Math.floor(Date.now() / 1000); eqPts.push({ time: t - 3600, value: startBal }, { time: t, value: curBal }); slPts.push({ time: t - 3600, value: 0 }, { time: t, value: 0 }); }
   const net = pInc - pExp, capDiff = curBal - startBal, capPct = startBal > 0 ? (capDiff / startBal) * 100 : 0;
-  $("kpi-balance").textContent = fmtS(curBal);
-  $("lbl-period-net").textContent = `Ahorro (${label})`;
-  $("kpi-net").textContent = `${net >= 0 ? "+" : ""}${fmtS(net)}`;
-  $("kpi-net").style.color = net >= 0 ? "var(--green-bright)" : "var(--red)";
+  $("kpi-balance").textContent = fmtS(curBal); $("lbl-period-net").textContent = `Ahorro (${label})`;
+  $("kpi-net").textContent = `${net >= 0 ? "+" : ""}${fmtS(net)}`; $("kpi-net").style.color = net >= 0 ? "var(--green-bright)" : "var(--red)";
   $("kpi-net-pct").textContent = `${capPct >= 0 ? "+" : ""}${capPct.toFixed(1)}% vs inicio`;
   $("kpi-inc").textContent = `+${fmtS(pInc)}`; $("kpi-exp").textContent = `-${fmtS(pExp)}`;
 
@@ -135,13 +124,12 @@ export function renderChartsTab(state) {
     mainSeries.setData(eqPts); applyPipGrid(mainChart, mainSeries, mainPL, eqPts, state.pipStep); mainChart.timeScale().fitContent();
   }
 
-  const lastMonthSpend = getLastMonthSpend(state);
-  const stopLossLimit = Math.max(0, lastMonthSpend - Number(state.stopLossReduce || 0));
+  const lastM = getLastMonthSpend(state), stopLossLimit = Math.max(0, lastM - Number(state.stopLossReduce || 0));
   const mStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
   const curMonthSpend = state.movements.filter(m => m.type === "expense" && m.timestamp >= mStart).reduce((s, m) => s + Number(m.amount), 0);
   const pctUsed = stopLossLimit > 0 ? (curMonthSpend / stopLossLimit) * 100 : 0;
 
-  $("sl-subtext").innerHTML = `Límite: <strong style="color:#fff;">${fmtS(stopLossLimit)}</strong> (${fmtS(lastMonthSpend)} - ${fmtS(state.stopLossReduce)}) · Llevan: <strong>${pctUsed.toFixed(0)}%</strong>`;
+  $("sl-subtext").innerHTML = `Límite: <strong style="color:#fff;">${fmtS(stopLossLimit)}</strong> (${fmtS(lastM)} - ${fmtS(state.stopLossReduce)}) · Llevan: <strong>${pctUsed.toFixed(0)}%</strong>`;
   const fill = $("sl-progress"); fill.style.width = `${Math.min(100, pctUsed)}%`;
   fill.style.background = pctUsed >= 100 ? "var(--red)" : pctUsed >= 80 ? "var(--amber)" : "var(--green)";
 
@@ -151,7 +139,7 @@ export function renderChartsTab(state) {
     slChart.timeScale().fitContent();
   }
 
-  if (trendChart && $("tv-trend-chart").clientWidth) {
+  if (trendChart && $("tv-trend-chart").clientWidth && typeof LightweightCharts !== "undefined") {
     $("tv-trend-chart").innerHTML = "";
     trendChart = LightweightCharts.createChart($("tv-trend-chart"), {
       layout: { background: { color: "#131722" }, textColor: "#848e9c", fontSize: 11 },
@@ -186,47 +174,14 @@ export function renderChartsTab(state) {
     trendChart.timeScale().fitContent();
   }
 
-  // Informe automático de capital
-  const pill = $("report-status-pill"), lines = [];
-  if (Math.abs(capPct) < 1 && Math.abs(capDiff) < 20) {
-    pill.className = "badge-flat"; pill.textContent = "⚖️ TE MANTIENES";
-    lines.push({ icon: "⚖️", text: `<strong>Capital estable:</strong> En ${label} te mantienes igual respecto al cierre de ${prevLabel} (${capDiff >= 0 ? "+" : ""}${fmtS(capDiff)}).` });
-  } else if (capDiff > 0) {
-    pill.className = "badge-up"; pill.textContent = `▲ SUBISTE +${capPct.toFixed(1)}%`;
-    lines.push({ icon: "📈", text: `<strong>Subiste en capital:</strong> Creciste <span style="color:var(--green-bright);font-weight:700;">+${fmtS(capDiff)} (+${capPct.toFixed(1)}%)</span> respecto al cierre de ${prevLabel}.` });
-  } else {
-    pill.className = "badge-down"; pill.textContent = `▼ BAJASTE ${capPct.toFixed(1)}%`;
-    lines.push({ icon: "📉", text: `<strong>Bajaste en capital:</strong> Disminuiste <span style="color:var(--red);font-weight:700;">${fmtS(capDiff)} (${capPct.toFixed(1)}%)</span> frente al cierre de ${prevLabel}.` });
-  }
-
-  if (periodExpMovs.length) {
-    const maxTx = periodExpMovs.reduce((a, b) => Number(b.amount) > Number(a.amount) ? b : a);
-    const mc = state.categories.find(c => c.id === maxTx.catId) || { emoji: "📦", name: "Otros" };
-    lines.push({ icon: "💥", text: `<strong>Gasto más fuerte de ${label}:</strong> Fue el <strong>${fmtDate(maxTx.timestamp)}</strong> por <strong style="color:var(--red);">${fmtS(maxTx.amount)}</strong> en ${mc.emoji} ${mc.name}${maxTx.desc ? ` ("${maxTx.desc}")` : ""}.` });
-    const catT = {}; periodExpMovs.forEach(m => catT[m.catId] = (catT[m.catId] || 0) + Number(m.amount));
-    const topE = Object.entries(catT).sort((a, b) => b[1] - a[1])[0];
-    const tc = state.categories.find(c => c.id === topE[0]) || { emoji: "📦", name: "Otros" };
-    lines.push({ icon: tc.emoji, text: `<strong>Mayor peso del gasto:</strong> ${tc.name} representa el <strong>${(pExp > 0 ? (topE[1]/pExp)*100 : 0).toFixed(0)}%</strong> (${fmtS(topE[1])}).` });
-    const daysEl = Math.max(1, Math.ceil((Date.now() - start) / 86400000)), avg = pExp / daysEl;
-    const now = new Date(), proj = (curMonthSpend / Math.max(1, now.getDate())) * new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-    let sug = `Ritmo diario de <strong>${fmtS(avg)}/día</strong>.`;
-    if (stopLossLimit > 0 && curMonthSpend >= stopLossLimit) sug = `Superaron su Stop Loss (${fmtS(stopLossLimit)}). Sugerencia: frenar salidas y gustos hasta el cierre.`;
-    else if (stopLossLimit > 0 && proj > stopLossLimit) sug += ` A este ritmo cerrarían el mes en ~${fmtS(proj)}, superando el Stop Loss (${fmtS(stopLossLimit)}). Moderen ${tc.name}.`;
-    else if (prevExp > 0 && pExp < prevExp * 0.9) sug += ` ¡Excelente! Gastan ${(((prevExp - pExp)/prevExp)*100).toFixed(0)}% menos que ${prevLabel}.`;
-    lines.push({ icon: "💡", text: `<strong>Sugerencia:</strong> ${sug}`, isSug: true });
-  }
-  $("report-lines").innerHTML = lines.map(l => `<div class="report-row ${l.isSug ? "suggestion" : ""}"><span class="report-icon">${l.icon}</span><div>${l.text}</div></div>`).join("");
+  renderCapitalReport({ state, start, startBal, curBal, pInc, pExp, prevExp, label, prevLabel, periodExpMovs, stopLossLimit, curMonthSpend });
 }
 
 export function renderDonutTab(state, onCatClick) {
-  const { start } = getPeriodRanges(state.timeframe);
-  const exp = state.movements.filter(m => m.type === "expense" && m.timestamp >= start);
-  const total = exp.reduce((s, m) => s + Number(m.amount), 0);
-  $("dist-total").textContent = fmtS(total);
-
+  const { start } = getPeriodRanges(state.timeframe), exp = state.movements.filter(m => m.type === "expense" && m.timestamp >= start);
+  const total = exp.reduce((s, m) => s + Number(m.amount), 0); $("dist-total").textContent = fmtS(total);
   const ut = {}; exp.forEach(m => { const k = m.userName || "Usuario"; ut[k] = (ut[k] || 0) + Number(m.amount); });
   $("user-split-summary").innerHTML = Object.entries(ut).map(([u, v]) => `<span>👤 <strong>${u}:</strong> ${fmtS(v)} (${(total?v/total*100:0).toFixed(0)}%)</span>`).join("") || "<span>Sin gastos</span>";
-
   const buckets = {};
   exp.forEach(m => {
     const c = state.categories.find(x => x.id === m.catId) || { id: m.catId, emoji: "📦", name: "Otros", group: "secundario", color: "#94a3b8" };
@@ -239,15 +194,12 @@ export function renderDonutTab(state, onCatClick) {
   let off = 0;
   list.forEach(b => {
     const pct = total > 0 ? (b.val / total) * 100 : 0, c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-    c.setAttribute("cx", "21"); c.setAttribute("cy", "21"); c.setAttribute("r", "15.915");
-    c.setAttribute("fill", "transparent"); c.setAttribute("stroke", b.color); c.setAttribute("stroke-width", "5.8");
-    c.setAttribute("stroke-dasharray", `${pct} ${100 - pct}`); c.setAttribute("stroke-dashoffset", String(-off));
-    svg.appendChild(c); off += pct;
+    c.setAttribute("cx", "21"); c.setAttribute("cy", "21"); c.setAttribute("r", "15.915"); c.setAttribute("fill", "transparent"); c.setAttribute("stroke", b.color); c.setAttribute("stroke-width", "5.8");
+    c.setAttribute("stroke-dasharray", `${pct} ${100 - pct}`); c.setAttribute("stroke-dashoffset", String(-off)); svg.appendChild(c); off += pct;
   });
-  const dl = $("dist-list"); dl.innerHTML = list.length ? "" : `<div style="text-align:center;color:var(--muted);padding:16px;">No hay gastos en este periodo</div>`;
+  const dl = $("dist-list"); dl.innerHTML = list.length ? "" : `<div style="text-align:center;color:var(--muted);padding:16px;">No hay gastos</div>`;
   list.forEach(b => {
-    const pct = total > 0 ? (b.val / total) * 100 : 0, row = document.createElement("div");
-    row.className = "cat-row";
+    const pct = total > 0 ? (b.val / total) * 100 : 0, row = document.createElement("div"); row.className = "cat-row";
     row.innerHTML = `<div style="flex:1;"><div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;"><span>${b.label}</span><span class="tabular">${fmtS(b.val)} <span style="color:var(--cyan);">(${pct.toFixed(1)}%)</span></span></div><div class="progress-track" style="height:5px;margin-top:6px;"><div class="progress-fill" style="width:${pct}%;background:${b.color};"></div></div></div>`;
     if (state.distMode === "cats") row.onclick = () => onCatClick(b.id);
     dl.appendChild(row);
