@@ -1,4 +1,4 @@
-import { MACRO_GROUPS, fmtS, fmtDate, fmtTime, dayKey, getPeriodRanges, getMonthCloseAndBalance, computeMonthProjection } from './charts.js';
+import { MACRO_GROUPS, fmtS, fmtDate, fmtTime, dayKey, getPeriodRanges, getMonthCloseAndBalance, computeMonthProjection, renderStopLoss3Cards } from './charts.js';
 import { openCalendar } from './calendar.js';
 
 const $ = id => document.getElementById(id);
@@ -48,19 +48,30 @@ export function initModals(appCtx) {
   };
   $("btn-clear-sim").onclick = async () => { await ctx.clearSim(); renderSimModal(); };
 
+  // Stop Loss + Vista Previa en Vivo de las 3 Cajitas
+  const updateSlModalPreview = () => {
+    const { mStartBal, curBal } = getMonthCloseAndBalance(ctx.state);
+    const val = Number($("sl-direct-limit").value);
+    renderStopLoss3Cards($("sl-modal-3cards"), ctx.state, curBal, isNaN(val) ? null : val, mStartBal);
+  };
   const setSlDir = d => {
     slDir = d; $("sl-dir-down").style.cssText = d < 0 ? "background:var(--red);color:#fff;" : ""; $("sl-dir-up").style.cssText = d > 0 ? "background:var(--green);color:#fff;" : "";
     const { mStartBal } = getMonthCloseAndBalance(ctx.state), delta = Math.abs(Number($("sl-delta").value || 0));
     $("sl-direct-limit").value = (mStartBal + slDir * delta).toFixed(2);
+    updateSlModalPreview();
   };
-  $("sl-dir-down").onclick = () => setSlDir(-1); $("sl-dir-up").onclick = () => setSlDir(1); $("sl-delta").oninput = () => setSlDir(slDir);
+  $("sl-dir-down").onclick = () => setSlDir(-1); $("sl-dir-up").onclick = () => setSlDir(1);
+  $("sl-delta").oninput = () => setSlDir(slDir);
+  $("sl-direct-limit").oninput = updateSlModalPreview;
+
   $("btn-config-sl").onclick = () => {
     const { mStartBal, curBal } = getMonthCloseAndBalance(ctx.state);
     $("sl-prev-close").textContent = fmtS(mStartBal); $("sl-cur-bal").textContent = fmtS(curBal);
     const curH = ctx.state.stopLossLimit !== null && ctx.state.stopLossLimit !== undefined ? Number(ctx.state.stopLossLimit) : (mStartBal - 500);
     const diff = curH - mStartBal; slDir = diff > 0 ? 1 : -1;
     $("sl-dir-down").style.cssText = slDir < 0 ? "background:var(--red);color:#fff;" : ""; $("sl-dir-up").style.cssText = slDir > 0 ? "background:var(--green);color:#fff;" : "";
-    $("sl-delta").value = Math.abs(diff).toFixed(0); $("sl-direct-limit").value = curH; $("modal-sl").classList.remove("hidden");
+    $("sl-delta").value = Math.abs(diff).toFixed(0); $("sl-direct-limit").value = curH;
+    updateSlModalPreview(); $("modal-sl").classList.remove("hidden");
   };
   $("btn-close-sl").onclick = () => $("modal-sl").classList.add("hidden");
   $("btn-save-sl").onclick = async () => {
