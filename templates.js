@@ -1,0 +1,72 @@
+export function injectModals() {
+  const root = document.getElementById("modals-root");
+  if (!root || root.dataset.done) return;
+  root.dataset.done = "1";
+  root.innerHTML = `
+<div id="modal-manual" class="modal-backdrop hidden"><div class="modal-sheet">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><div style="font-size:16px;font-weight:800;">📖 Manual Rápido de Uso</div><button class="btn btn-ghost btn-sm" id="btn-close-manual">✕</button></div>
+  <details class="manual-item" open><summary>1. ⚡ Registrar rápido (+) y botones frecuentes</summary><p>Toca <strong>+</strong>, digita el monto (o usa los 4 botones rápidos), elige tu emoji y toca <strong>✔ Guardar</strong> arriba sin cerrar el teclado. Cambia los 4 montos rápidos y categorías en <strong>Ajustes</strong>.</p></details>
+  <details class="manual-item"><summary>2. 📈 Gráfico diario, Auto/Días y Stop Loss</summary><p>Cada punto de la línea muestra el cierre del día (solo fechas con su día: Dom, Lun, Ayer, Hoy...). En <strong>Auto</strong> ves el mes completo con proyección (o hasta Hoy si la ocultas). El <strong>Horizonte Stop Loss</strong> funciona en positivo o deudas (ej. -5,500) y descuenta pagos pendientes.</p></details>
+  <details class="manual-item"><summary>3. 🔮 Proyección Mensual y botón ✅ Realizar</summary><p>Extrae tus Pagos Programados del mes y suma tus simulados en <strong>🔮 Simular</strong>. Puedes ocultar la línea ámbar con <strong>👁️ Proy.</strong>, pasar un simulado a real tocando <strong>✅</strong>, o borrar todo con <strong>🗑️ Limpiar</strong>.</p></details>
+  <details class="manual-item"><summary>4. 📅 Pagos (Ámbar/Rojo) y Eventos (Verde)</summary><p>En <strong>📅 Agenda</strong> anotas recibos (avisan 3 días antes en ámbar y rojo si vencen; al marcar <strong>✅ Pagado</strong> se registran solos) y eventos como cumpleaños o salidas (avisan en <strong>verde 🟢</strong>). Puedes enviar cualquiera a Google Calendar.</p></details>
+  <details class="manual-item"><summary>5. 🍩 3 Donas, Meses anteriores y Excel / WhatsApp</summary><p>En <strong>Porcentajes</strong> alterna entre <em>Solo Gastos</em>, <em>Todo el Mes</em> y <em>Según Ingresos</em>. En <strong>Registros</strong> navega <em>Por Día</em> o <em>Por Semana</em> con las flechas y exporta en 1 toque a <strong>Excel</strong> o <strong>WhatsApp</strong>.</p></details>
+  <details class="manual-item"><summary>6. 📱 Instalar en Celular y Laptop / PC</summary><p>En Android/iPhone: abre el link en Chrome/Safari y toca <em>Agregar a pantalla de inicio</em>. En Laptop/PC: abre el mismo link en Chrome/Edge con tu usuario y clave.</p></details>
+</div></div>
+
+<div id="modal-sl" class="modal-backdrop hidden"><div class="modal-sheet">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;"><div style="font-size:16px;font-weight:800;">🛑 Horizonte Stop Loss</div><button class="btn btn-ghost btn-sm" id="btn-close-sl">✕</button></div>
+  <div style="background:#0b0e14;border:1px solid var(--border);border-radius:10px;padding:9px 11px;font-size:12px;margin-bottom:10px;display:flex;justify-content:space-between;"><span>Cierre mes ant.: <strong id="sl-prev-close" class="tabular">S/ 0</strong></span><span>Hoy: <strong id="sl-cur-bal" class="tabular">S/ 0</strong></span></div>
+  <div class="seg-bar" style="margin-bottom:8px;"><button type="button" class="seg-btn active" id="sl-dir-down" style="background:var(--red);color:#fff;">▼ Abajo (-)</button><button type="button" class="seg-btn" id="sl-dir-up">▲ Arriba (+)</button></div>
+  <div style="margin-bottom:10px;"><label style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px;">¿Por cuánto?</label><input id="sl-delta" type="number" inputmode="decimal" step="10" placeholder="Ej. 500" /></div>
+  <div style="margin-bottom:12px;"><label style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px;">Horizonte exacto en el gráfico (S/)</label><input id="sl-direct-limit" type="number" step="10" style="font-size:21px;font-weight:800;text-align:center;color:var(--red);" /></div>
+  <button id="btn-save-sl" class="btn btn-red" style="width:100%;">Marcar Horizonte</button>
+</div></div>
+
+<div id="modal-sched" class="modal-backdrop hidden"><div class="modal-sheet">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;"><div id="sched-modal-title" style="font-size:16px;font-weight:800;">📅 Programar</div><button class="btn btn-ghost btn-sm" id="btn-close-sched">✕</button></div>
+  <div class="seg-bar" style="margin-bottom:9px;"><button class="seg-btn active" id="sc-kind-pay">💳 Pago Programado</button><button class="seg-btn" id="sc-kind-event" style="color:var(--green-bright);">🎉 Evento / Agenda</button></div>
+  <div style="margin-bottom:8px;"><input id="sc-title" type="text" placeholder="Ej. Luz / Cumpleaños de mamá" /></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;"><input id="sc-amount" type="number" inputmode="decimal" step="0.01" placeholder="Monto S/ (opcional)" /><button type="button" id="btn-sc-date" class="btn btn-ghost" style="font-size:13px;">📅 Fecha</button></div>
+  <div id="sc-cat-wrap" style="margin-bottom:8px;"><label style="font-size:11px;color:var(--muted);">Categoría</label><select id="sc-cat"></select></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+    <div><label style="font-size:11px;color:var(--muted);">Frecuencia</label><select id="sc-freq"><option value="monthly">Todos los meses</option><option value="yearly">Todos los años</option><option value="once">Solo 1 vez</option><option value="count">Por cuotas (X veces)</option></select></div>
+    <div id="sc-count-wrap" class="hidden"><label style="font-size:11px;color:var(--muted);">¿Cuántas veces?</label><input id="sc-count" type="number" min="1" value="2" /></div>
+  </div>
+  <div style="display:flex;gap:8px;"><button id="btn-del-sched" class="btn btn-red hidden">🗑️</button><button id="btn-cal-sched" class="btn btn-ghost">📅 Calendar</button><button id="btn-save-sched" class="btn btn-primary" style="flex:1;">Guardar</button></div>
+</div></div>
+
+<div id="modal-cat-ledger" class="modal-backdrop hidden"><div class="modal-sheet">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><div id="ledger-title" style="font-size:16px;font-weight:800;"></div><button class="btn btn-ghost btn-sm" id="btn-close-ledger">✕</button></div>
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><span id="ledger-total" class="tabular" style="font-size:14px;font-weight:700;color:var(--cyan);"></span><button id="btn-copy-cat-excel" class="btn btn-green btn-sm">📋 Excel</button></div>
+  <div id="ledger-list"></div>
+</div></div>
+
+<div id="modal-excel" class="modal-backdrop hidden"><div class="modal-sheet">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><div id="excel-modal-title" style="font-size:15px;font-weight:800;">📋 Texto</div><button class="btn btn-ghost btn-sm" id="btn-close-excel">✕</button></div>
+  <textarea id="excel-textarea" rows="9" readonly style="width:100%;background:#0b0e14;color:var(--text);border:1px solid var(--border);border-radius:10px;padding:10px;font-family:monospace;font-size:11px;"></textarea>
+  <button id="btn-copy-textarea" class="btn btn-primary" style="width:100%;margin-top:10px;">Copiar Todo</button>
+</div></div>
+
+<div id="modal-new-cat" class="modal-backdrop hidden"><div class="modal-sheet">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><div id="nc-modal-title" style="font-size:16px;font-weight:800;">🏷️ Categoría</div><button class="btn btn-ghost btn-sm" id="btn-close-new-cat">✕</button></div>
+  <div style="display:flex;gap:8px;margin-bottom:10px;"><input id="nc-emoji" type="text" placeholder="🚕" style="width:85px;text-align:center;font-size:20px;" maxlength="4" /><input id="nc-name" type="text" placeholder="Nombre" /></div>
+  <div style="margin-bottom:10px;"><select id="nc-group"><option value="diario">Día a día</option><option value="principal">Gastos Principales</option><option value="secundario">Gastos Secundarios</option><option value="ingreso">Ingresos (+)</option></select></div>
+  <div style="margin-bottom:14px;"><input id="nc-color" type="color" value="#38bdf8" style="height:44px;padding:4px;" /></div>
+  <div style="display:flex;gap:8px;"><button id="btn-del-cat" class="btn btn-red hidden">🗑️</button><button id="btn-save-new-cat" class="btn btn-green" style="flex:1;">Guardar</button></div>
+</div></div>
+
+<div id="modal-member" class="modal-backdrop hidden"><div class="modal-sheet">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><div style="font-size:16px;font-weight:800;">👨‍👩‍👧 Agregar Integrante</div><button class="btn btn-ghost btn-sm" id="btn-close-member">✕</button></div>
+  <div style="margin-bottom:8px;"><input id="mem-name" type="text" placeholder="Nombre (ej. Ana o Hija)" /></div>
+  <div style="margin-bottom:8px;"><input id="mem-user" type="text" placeholder="Usuario o Correo" /></div>
+  <div style="margin-bottom:8px;"><input id="mem-pass" type="password" placeholder="Contraseña (6+ caracteres)" /></div>
+  <div style="margin-bottom:14px;"><input id="mem-color" type="color" value="#ec4899" style="height:42px;padding:4px;" /></div>
+  <button id="btn-save-member" class="btn btn-primary" style="width:100%;">Crear Usuario</button>
+</div></div>
+
+<div id="modal-fs-chart" class="fs-overlay hidden">
+  <div class="fs-bar"><strong id="fs-chart-title" style="font-size:13.5px;">📈 Pantalla Completa</strong><div style="display:flex;gap:5px;align-items:center;"><button class="pip-btn" data-fsz="days">Días</button><button class="pip-btn" data-fsz="real">Hasta Hoy</button><button class="pip-btn active" data-fsz="all">Mes/Proy.</button><button id="btn-close-fs" class="btn btn-red btn-sm">✕</button></div></div>
+  <div id="fs-readout" style="padding:5px 12px;font-size:11.5px;color:var(--cyan);background:#0b0e14;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;"><span id="fs-date-lbl">Desliza sobre la línea</span><strong id="fs-val-lbl" class="tabular">--</strong></div>
+  <div id="fs-chart-box"></div>
+</div>`;
+}
