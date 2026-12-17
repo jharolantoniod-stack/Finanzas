@@ -1,43 +1,85 @@
-const fmtS = n => `S/ ${Number(n || 0).toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const fmtS = n => { const v = Number(n || 0); return `${v < 0 ? "-" : ""}S/ ${Math.abs(v).toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; };
 const fmtDate = ms => new Date(ms).toLocaleDateString("es-PE", { day: "2-digit", month: "2-digit", year: "numeric" });
+const dayKey = ms => { const d = new Date(ms), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; };
 
-export function renderCapitalReport({ state, start, startBal, curBal, mStartBal, pInc, pExp, prevExp, label, prevLabel, periodExpMovs, horizon }) {
+export function renderCapitalReport({ state, start, startBal, curBal, mStartBal, pInc, pExp, prevExp, label, prevLabel, periodExpMovs, periodIncMovs, horizon, projData, pendBills }) {
   const pill = document.getElementById("report-status-pill");
   const box = document.getElementById("report-lines");
   if (!pill || !box) return;
 
   const capDiff = curBal - startBal, capPct = Math.abs(startBal) > 0 ? (capDiff / Math.abs(startBal)) * 100 : 0, lines = [];
+
   if (Math.abs(capPct) < 1 && Math.abs(capDiff) < 20) {
     pill.className = "badge-flat"; pill.textContent = "⚖️ TE MANTIENES";
-    lines.push({ icon: "⚖️", text: `<strong>Capital estable:</strong> En ${label} te mantienes igual respecto a ${prevLabel} (${capDiff >= 0 ? "+" : ""}${fmtS(capDiff)}).` });
+    lines.push({ icon: "⚖️", text: `<strong>Capital estable:</strong> En ${label} te mantienes similar al cierre de ${prevLabel} (${capDiff >= 0 ? "+" : ""}${fmtS(capDiff)}).` });
   } else if (capDiff > 0) {
     pill.className = "badge-up"; pill.textContent = `▲ SUBISTE +${capPct.toFixed(1)}%`;
     lines.push({ icon: "📈", text: `<strong>Subiste en capital:</strong> Mejoraste <span style="color:var(--green-bright);font-weight:700;">+${fmtS(capDiff)} (+${capPct.toFixed(1)}%)</span> frente a ${prevLabel}.` });
   } else {
     pill.className = "badge-down"; pill.textContent = `▼ BAJASTE ${capPct.toFixed(1)}%`;
-    lines.push({ icon: "📉", text: `<strong>Bajaste en capital:</strong> Variaste <span style="color:var(--red);font-weight:700;">${fmtS(capDiff)} (${capPct.toFixed(1)}%)</span> frente a ${prevLabel}.` });
+    lines.push({ icon: "📉", text: `<strong>Bajaste en capital:</strong> Disminuiste <span style="color:var(--red);font-weight:700;">${fmtS(capDiff)} (${capPct.toFixed(1)}%)</span> frente a ${prevLabel}.` });
+  }
+
+  let topCat = { emoji: "📦", name: "Otros" };
+  if (periodIncMovs.length) {
+    const maxInc = periodIncMovs.reduce((a, b) => Number(b.amount) > Number(a.amount) ? b : a);
+    lines.push({ icon: "💚", text: `<strong>Ingreso más fuerte de ${label}:</strong> El <strong>${fmtDate(maxInc.timestamp)}</strong> por <strong style="color:var(--green-bright);">+${fmtS(maxInc.amount)}</strong>${maxInc.desc ? ` ("${maxInc.desc}")` : ""}.` });
   }
 
   if (periodExpMovs.length) {
     const maxTx = periodExpMovs.reduce((a, b) => Number(b.amount) > Number(a.amount) ? b : a);
-    const mc = state.categories.find(c => c.id === maxTx.catId) || { emoji: "📦", name: "Otros" };
-    lines.push({ icon: "💥", text: `<strong>Gasto más fuerte de ${label}:</strong> Fue el <strong>${fmtDate(maxTx.timestamp)}</strong> por <strong style="color:var(--red);">${fmtS(maxTx.amount)}</strong> en ${mc.emoji} ${mc.name}${maxTx.desc ? ` ("${maxTx.desc}")` : ""}.` });
+    const mc = state.categories.find(c => c.id === maxTx.catId) || topCat;
+    lines.push({ icon: "💥", text: `<strong>Gasto más fuerte de ${label}:</strong> El <strong>${fmtDate(maxTx.timestamp)}</strong> por <strong style="color:var(--red);">${fmtS(maxTx.amount)}</strong> en ${mc.emoji} ${mc.name}${maxTx.desc ? ` ("${maxTx.desc}")` : ""}.` });
+
+    const dayT = {}; periodExpMovs.forEach(m => { const k = dayKey(m.timestamp); dayT[k] = (dayT[k] || 0) + Number(m.amount); });
+    const peakD = Object.entries(dayT).sort((a, b) => b[1] - a[1])[0];
+    if (peakD && peakD[1] > Number(maxTx.amount) + 0.01) {
+      const [y, m, d] = peakD[0].split("-");
+      lines.push({ icon: "📅", text: `<strong>Día de mayor salida:</strong> El <strong>${d}/${m}/${y}</strong> sumaron <strong>${fmtS(peakD[1])}</strong> en varios gastos.` });
+    }
 
     const catT = {}; periodExpMovs.forEach(m => catT[m.catId] = (catT[m.catId] || 0) + Number(m.amount));
     const topE = Object.entries(catT).sort((a, b) => b[1] - a[1])[0];
-    const tc = state.categories.find(c => c.id === topE[0]) || { emoji: "📦", name: "Otros" };
-    lines.push({ icon: tc.emoji, text: `<strong>Mayor peso del gasto:</strong> ${tc.name} representa el <strong>${(pExp > 0 ? (topE[1]/pExp)*100 : 0).toFixed(0)}%</strong> (${fmtS(topE[1])}).` });
-
-    const daysEl = Math.max(1, Math.ceil((Date.now() - start) / 86400000)), avg = pExp / daysEl;
-    let sug = `Ritmo diario de gasto: <strong>${fmtS(avg)}/día</strong>.`;
-    if (horizon !== null) {
-      if (curBal <= horizon && horizon > mStartBal) sug = `Aún faltan ${fmtS(horizon - curBal)} de ingresos netos para llegar a tu meta (${fmtS(horizon)}). Prioricen reducir ${tc.name}.`;
-      else if (curBal <= horizon) sug = `Están debajo del horizonte (${fmtS(horizon)}). Toca frenar gastos secundarios y esperar ingresos.`;
-      else if (prevExp > 0 && pExp < prevExp * 0.9) sug += ` ¡Bien! Gastan ${(((prevExp - pExp)/prevExp)*100).toFixed(0)}% menos que ${prevLabel}.`;
-    } else if (pInc > pExp) sug += ` Están reteniendo el ${((1 - pExp/pInc)*100).toFixed(0)}% de sus ingresos.`;
-    lines.push({ icon: "💡", text: `<strong>Sugerencia:</strong> ${sug}`, isSug: true });
-  } else {
-    lines.push({ icon: "💡", text: `<strong>Sugerencia:</strong> Sin gastos en ${label}. Toca <strong>+</strong> para anotar.`, isSug: true });
+    topCat = state.categories.find(c => c.id === topE[0]) || topCat;
+    lines.push({ icon: topCat.emoji, text: `<strong>Categoría principal:</strong> ${topCat.name} representa el <strong>${(pExp > 0 ? (topE[1] / pExp) * 100 : 0).toFixed(0)}%</strong> (${fmtS(topE[1])}).` });
   }
+
+  // Bloque conectado con Proyección Mensual
+  const { projectedEndBal, autoItems, autoTotal, simNet } = projData;
+  const simCount = (state.simulated || []).length;
+  if (autoItems.length || simCount) {
+    const projDiffMonth = projectedEndBal - mStartBal;
+    const projPctMonth = Math.abs(mStartBal) > 0 ? (projDiffMonth / Math.abs(mStartBal)) * 100 : 0;
+    lines.push({
+      icon: "🔮",
+      text: `<strong>Proyección fin de mes:</strong> Con ${autoItems.length} pagos prog. (-${fmtS(autoTotal)}) y ${simCount} simulados (${simNet >= 0 ? "+" : ""}${fmtS(simNet)}), cerrarían en <strong style="color:var(--amber);">${fmtS(projectedEndBal)}</strong> (${projDiffMonth >= 0 ? "+" : ""}${fmtS(projDiffMonth)} / ${projPctMonth >= 0 ? "+" : ""}${projPctMonth.toFixed(1)}% en el mes).`
+    });
+  }
+
+  // Sugerencia inteligente unificada (Real + Proyección + Stop Loss)
+  const daysEl = Math.max(1, Math.ceil((Date.now() - start) / 86400000)), avgDaily = pExp / daysEl;
+  const maxSimExp = (state.simulated || []).filter(s => s.type === "expense").sort((a, b) => Number(b.amount) - Number(a.amount))[0];
+  let sug = `Ritmo diario actual: <strong>${fmtS(avgDaily)}/día</strong>.`;
+
+  if (horizon !== null) {
+    if (curBal > horizon && projectedEndBal <= horizon) {
+      sug = `⚠️ <strong>Alerta temprana:</strong> Hoy están ${fmtS(curBal - horizon)} arriba del Stop Loss, pero con sus pagos pendientes/simulados cerrarían debajo (${fmtS(projectedEndBal)}).`;
+      if (maxSimExp) sug += ` Si posponen "${maxSimExp.title}" (${fmtS(maxSimExp.amount)}), mejorarían el cierre.`;
+    } else if (projectedEndBal <= horizon && horizon > mStartBal) {
+      sug = `Con la proyección actual faltarían ${fmtS(horizon - projectedEndBal)} para su meta (${fmtS(horizon)}). Prioricen reducir ${topCat.name} o buscar ingresos extras.`;
+    } else if (projectedEndBal <= horizon) {
+      sug = `La proyección cierra por debajo del límite (${fmtS(horizon)}). Conviene recortar en ${topCat.name}${maxSimExp ? ` o quitar "${maxSimExp.title}"` : ""}.`;
+    } else {
+      const daysLeft = Math.max(1, new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate() - new Date().getDate() + 1);
+      const realMargen = (curBal - pendBills) - horizon;
+      sug = `✅ ¡Buen panorama! Incluso con su proyección cerrarían ${fmtS(projectedEndBal - horizon)} arriba del límite. Margen real hoy (sin pagos prog.): <strong>${fmtS(Math.max(0, realMargen) / daysLeft)}/día</strong>.`;
+    }
+  } else if (prevExp > 0 && pExp < prevExp * 0.9) {
+    sug += ` ¡Llevan un ${(((prevExp - pExp) / prevExp) * 100).toFixed(0)}% menos de gasto que ${prevLabel}!`;
+  } else if (pInc > pExp) {
+    sug += ` Están ahorrando el ${((1 - pExp / pInc) * 100).toFixed(0)}% de lo ingresado.`;
+  }
+
+  lines.push({ icon: "💡", text: `<strong>Sugerencia:</strong> ${sug}`, isSug: true });
   box.innerHTML = lines.map(l => `<div class="report-row ${l.isSug ? "suggestion" : ""}"><span class="report-icon">${l.icon}</span><div>${l.text}</div></div>`).join("");
 }
