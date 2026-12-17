@@ -2,7 +2,7 @@ import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebas
 import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
 import { getFirestore, collection, doc, setDoc, getDoc, addDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
-import { MACRO_GROUPS, fmtS, fmtTime, dayKey, prettyDayLabel, getPeriodRanges, initCharts, renderChartsTab, openFullscreenChart } from './charts.js';
+import { MACRO_GROUPS, fmtS, fmtTime, dayKey, prettyDayLabel, getPeriodRanges, initCharts, renderChartsTab, openFullscreenChart, setChartZoom } from './charts.js';
 import { renderDonutTab } from './donuts.js';
 import { renderScheduledUI, openSchedModal } from './sched.js';
 import { initModals, openTxModal, openCategoryLedger, openCatModal, showExcel, renderSimModal, renderProjectionPanel } from './modals.js';
@@ -32,7 +32,7 @@ const normEmail = v => v.includes("@") ? v.trim().toLowerCase() : `${v.trim().to
 let app, auth, db, capSign = 1;
 const state = {
   user: null, usersMap: {}, timeframe: "month", periodOffset: 0, recTimeframe: "month", recOffset: 0,
-  pipStep: "auto", trendMode: "groups", distMode: "cats", donutMode: "exp",
+  pipStep: "auto", zoomMode: "all", trendMode: "groups", distMode: "cats", donutMode: "exp",
   showProjection: true, includeSchedInProj: true,
   activeTrendFilters: new Set(["diario", "principal", "secundario"]),
   initialCapital: 0, stopLossLimit: null, quickAmounts: [2.5, 10, 20, 50],
@@ -76,6 +76,11 @@ async function deleteSim(id) {
   if (IS_DEMO) { state.simulated = state.simulated.filter(s => s.id !== id); saveDemo(); renderAll(); }
   else await deleteDoc(doc(db, "portfolios", PID, "simulated", id));
 }
+async function realizeSim(item) {
+  await saveTx({ type: item.type, amount: Number(item.amount), catId: item.type === "income" ? "extra" : "otros", desc: item.title, timestamp: Date.now(), userId: state.user.uid, userName: state.user.name, userColor: state.user.color || "#38bdf8" }, null);
+  await deleteSim(item.id);
+  toast("✅ Convertido a movimiento real");
+}
 async function clearSim() {
   if (IS_DEMO) { state.simulated = []; saveDemo(); renderAll(); }
   else await Promise.all((state.simulated || []).map(s => deleteDoc(doc(db, "portfolios", PID, "simulated", s.id))));
@@ -90,7 +95,7 @@ async function addMember({ name, userVal, pass, color }) {
   } catch (e) { toast("❌ " + e.message); }
 }
 
-const ctxObj = { state, saveTx, deleteTx, saveSched, deleteSched, addSim, deleteSim, clearSim, saveConfig, addMember, toast, refreshCharts: () => renderChartsTab(state) };
+const ctxObj = { state, saveTx, deleteTx, saveSched, deleteSched, addSim, deleteSim, realizeSim, clearSim, saveConfig, addMember, toast, refreshCharts: () => renderChartsTab(state) };
 initModals(ctxObj);
 
 if (!IS_DEMO) {
@@ -151,8 +156,7 @@ function startDemo(name = "Esposo") {
     state.usersMap = { u1: { uid: "u1", name: "Él", color: "#38bdf8" }, u2: { uid: "u2", name: "Ella", color: "#ec4899" } };
     state.movements = [{ id: "m1", type: "expense", amount: 120, catId: "servicios", desc: "Luz", timestamp: now - day, userId: "u1", userName: "Él", userColor: "#38bdf8" }];
     state.scheduled = [{ id: "s1", kind: "pay", title: "Internet", amount: 89, dueDate: `${d3.getFullYear()}-${p(d3.getMonth()+1)}-${p(d3.getDate())}`, catId: "servicios", freq: "monthly", active: true }];
-    state.simulated = [];
-    saveDemo();
+    state.simulated = []; saveDemo();
   }
   state.user = state.usersMap.u1 || { uid: "u1", name, color: "#38bdf8" };
   $("active-user-name").textContent = state.user.name; showApp();
@@ -160,13 +164,8 @@ function startDemo(name = "Esposo") {
 
 function renderAll() {
   if (!state.user) return;
-  renderScheduledUI(state, ctxObj);
-  renderChartsTab(state);
-  renderDonutTab(state, openCategoryLedger);
-  renderRecords();
-  renderSettings();
-  renderSimModal();
-  renderProjectionPanel($("rec-proj-summary"), $("rec-proj-list"));
+  renderScheduledUI(state, ctxObj); renderChartsTab(state); renderDonutTab(state, openCategoryLedger);
+  renderRecords(); renderSettings(); renderSimModal(); renderProjectionPanel($("rec-proj-summary"), $("rec-proj-list"));
 }
 
 function getFilteredRecords() {
@@ -230,21 +229,15 @@ function renderSettings() {
 
 const switchTab = t => { document.querySelectorAll(".nav-item").forEach(x => x.classList.toggle("active", x.dataset.tab === t)); ["charts","donuts","records","settings"].forEach(k => $(`tab-${k}`).classList.toggle("hidden", k !== t)); renderAll(); };
 const switchRecSub = sub => {
-  ["daily","sched","proj"].forEach(k => {
-    $(`rec-sub-${k}`).classList.toggle("active", k === sub);
-    $(`${k}-view`).classList.toggle("hidden", k !== sub);
-  });
+  ["daily","sched","proj"].forEach(k => { $(`rec-sub-${k}`).classList.toggle("active", k === sub); $(`${k}-view`).classList.toggle("hidden", k !== sub); });
   if (sub === "proj") renderProjectionPanel($("rec-proj-summary"), $("rec-proj-list"));
 };
 
 document.querySelectorAll(".nav-item").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
 $("btn-top-sched").onclick = () => { switchTab("records"); switchRecSub("sched"); };
-$("rec-sub-daily").onclick = () => switchRecSub("daily");
-$("rec-sub-sched").onclick = () => switchRecSub("sched");
-$("rec-sub-proj").onclick = () => switchRecSub("proj");
+$("rec-sub-daily").onclick = () => switchRecSub("daily"); $("rec-sub-sched").onclick = () => switchRecSub("sched"); $("rec-sub-proj").onclick = () => switchRecSub("proj");
 $("btn-new-sched").onclick = () => openSchedModal(null, state, ctxObj);
-$("btn-rec-open-sim").onclick = () => $("btn-open-sim").click();
-$("btn-rec-clear-sim").onclick = () => clearSim();
+$("btn-rec-open-sim").onclick = () => $("btn-open-sim").click(); $("btn-rec-clear-sim").onclick = () => clearSim();
 
 document.querySelectorAll(".seg-btn[data-tf]").forEach(b => b.onclick = () => { state.timeframe = b.dataset.tf; state.periodOffset = 0; document.querySelectorAll(".seg-btn[data-tf]").forEach(x => x.classList.toggle("active", x.dataset.tf === state.timeframe)); renderAll(); });
 document.querySelectorAll(".seg-btn[data-rtf]").forEach(b => b.onclick = () => { state.recTimeframe = b.dataset.rtf; state.recOffset = 0; document.querySelectorAll(".seg-btn[data-rtf]").forEach(x => x.classList.toggle("active", x.dataset.rtf === state.recTimeframe)); renderRecords(); });
@@ -270,6 +263,11 @@ $("btn-wa-summary").onclick = () => {
 };
 
 $("btn-toggle-proj").onclick = () => { state.showProjection = !state.showProjection; renderChartsTab(state); };
+document.querySelectorAll(".pip-btn[data-zoom]").forEach(b => b.onclick = () => {
+  state.zoomMode = b.dataset.zoom;
+  document.querySelectorAll(".pip-btn[data-zoom]").forEach(x => x.classList.toggle("active", x.dataset.zoom === state.zoomMode));
+  setChartZoom(state.zoomMode);
+});
 document.querySelectorAll(".pip-btn[data-pip]").forEach(b => b.onclick = () => { state.pipStep = b.dataset.pip; document.querySelectorAll(".pip-btn[data-pip]").forEach(x => x.classList.toggle("active", x.dataset.pip === state.pipStep)); renderChartsTab(state); });
 $("btn-fs-main").onclick = () => openFullscreenChart("main", state); $("btn-fs-trend").onclick = () => openFullscreenChart("trend", state);
 $("trend-mode-groups").onclick = () => { state.trendMode = "groups"; $("trend-mode-groups").classList.add("active"); $("trend-mode-cats").classList.remove("active"); renderChartsTab(state); };
