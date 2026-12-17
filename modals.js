@@ -34,8 +34,7 @@ export function initModals(appCtx) {
     $("sim-type-exp").style.cssText = t === "expense" ? "background:var(--red);color:#fff;" : "";
     $("sim-type-inc").style.cssText = t === "income" ? "background:var(--green);color:#fff;" : "";
   };
-  $("sim-type-exp").onclick = () => setSimType("expense");
-  $("sim-type-inc").onclick = () => setSimType("income");
+  $("sim-type-exp").onclick = () => setSimType("expense"); $("sim-type-inc").onclick = () => setSimType("income");
   $("btn-sim-date").onclick = () => openCalendar(simDateStr, ds => { simDateStr = ds; $("btn-sim-date").textContent = `📅 ${ds.split("-").reverse().join("/")}`; });
   $("btn-open-sim").onclick = () => {
     simDateStr = dayKey(Date.now()); $("btn-sim-date").textContent = "📅 Hoy";
@@ -78,6 +77,8 @@ export function initModals(appCtx) {
     ctx.state.stopLossLimit = val; await ctx.saveConfig(); $("modal-sl").classList.add("hidden"); ctx.toast("🛑 Horizonte fijado");
   };
 
+  $("btn-open-manual").onclick = () => $("modal-manual").classList.remove("hidden");
+  $("btn-close-manual").onclick = () => $("modal-manual").classList.add("hidden");
   $("btn-close-ledger").onclick = () => $("modal-cat-ledger").classList.add("hidden");
   $("btn-close-excel").onclick = () => $("modal-excel").classList.add("hidden");
   $("btn-export-all-text").onclick = () => { const { start, end } = getPeriodRanges(ctx.state.recTimeframe, ctx.state.recOffset); showExcel(buildExcel(ctx.state.movements.filter(m => m.timestamp >= start && m.timestamp <= end)), "📋 Texto para Excel"); };
@@ -128,7 +129,6 @@ export function renderProjectionPanel(sumEl, listEl) {
     ${slDiff !== null ? `<div style="text-align:right;font-size:11px;margin-top:2px;color:${slDiff>=0?"var(--green-bright)":"var(--red)"};">${slDiff>=0?`✅ ${fmtS(slDiff)} arriba de tu Stop Loss`:`🚨 ${fmtS(Math.abs(slDiff))} debajo de tu Stop Loss`}</div>` : ""}
   `;
 
-  // Lista combinada cronológica con saldo proyectado paso a paso
   const combined = [
     ...autoItems.map(a => ({ id: a.id, title: a.title, amount: Number(a.amount), type: "expense", date: a.dueDate, isAuto: true })),
     ...(ctx.state.simulated || []).map(s => ({ id: s.id, title: s.title, amount: Number(s.amount), type: s.type, date: s.date || dayKey(Date.now()), isAuto: false, userName: s.userName }))
@@ -146,20 +146,20 @@ export function renderProjectionPanel(sumEl, listEl) {
         <div style="font-size:11px;color:var(--muted);">${item.date.split("-").reverse().join("/")} · ${item.isAuto ? "Pago programado" : `Simulado (${item.userName||"Pareja"})`}</div>
         <div style="font-size:11px;color:var(--cyan);margin-top:2px;" class="tabular">Saldo proyectado: <strong>${fmtS(runningBal)}</strong></div>
       </div>
-      <div style="display:flex;align-items:center;gap:7px;">
-        <span class="tabular" style="font-weight:800;color:${item.type==="income"?"var(--green-bright)":"var(--red)"};">${item.type==="income"?"+":"-"}${fmtS(item.amount)}</span>
-        ${item.isAuto ? "" : `<button class="btn btn-ghost btn-sm" style="color:var(--red);">✕</button>`}
+      <div style="display:flex;align-items:center;gap:5px;">
+        <span class="tabular" style="font-weight:800;font-size:13px;color:${item.type==="income"?"var(--green-bright)":"var(--red)"};">${item.type==="income"?"+":"-"}${fmtS(item.amount)}</span>
+        ${item.isAuto ? "" : `<button class="btn btn-green btn-sm btn-realize" title="Pasar a real">✅</button><button class="btn btn-ghost btn-sm btn-del-s" style="color:var(--red);">✕</button>`}
       </div>`;
-    if (!item.isAuto) r.querySelector("button").onclick = () => ctx.deleteSim(item.id);
+    if (!item.isAuto) {
+      r.querySelector(".btn-realize").onclick = () => ctx.realizeSim(item);
+      r.querySelector(".btn-del-s").onclick = () => ctx.deleteSim(item.id);
+    }
     listEl.appendChild(r);
   });
   if (!combined.length) listEl.innerHTML = `<div style="text-align:center;color:var(--muted);font-size:12px;padding:14px;">Sin pagos ni gastos simulados este mes</div>`;
 }
 
-export function renderSimModal() {
-  if (!ctx || $("modal-sim").classList.contains("hidden")) return;
-  renderProjectionPanel($("sim-modal-summary"), $("sim-list"));
-}
+export function renderSimModal() { if (ctx && !$("modal-sim").classList.contains("hidden")) renderProjectionPanel($("sim-modal-summary"), $("sim-list")); }
 
 function updateDateBtn() { $("btn-pick-date").textContent = txDateStr === dayKey(Date.now()) ? "📅 Hoy" : `📅 ${txDateStr.split("-").reverse().join("/")}`; }
 function renderQuickAmounts() {
@@ -178,10 +178,7 @@ function renderTxCats() {
     b.innerHTML = `<span>${c.emoji}</span><span>${c.name}</span>`; b.onclick = () => { selectedCatId = c.id; renderTxCats(); }; g.appendChild(b);
   });
 }
-function setTxType(t) {
-  txType = t; $("type-expense").style.cssText = t === "expense" ? "background:var(--red);color:#fff;" : "";
-  $("type-income").style.cssText = t === "income" ? "background:var(--green);color:#fff;" : ""; renderTxCats();
-}
+function setTxType(t) { txType = t; $("type-expense").style.cssText = t === "expense" ? "background:var(--red);color:#fff;" : ""; $("type-income").style.cssText = t === "income" ? "background:var(--green);color:#fff;" : ""; renderTxCats(); }
 
 export function openTxModal(ex = null) {
   editingId = ex ? ex.id : null; txType = ex ? ex.type : "expense"; selectedCatId = ex ? ex.catId : "comida";
