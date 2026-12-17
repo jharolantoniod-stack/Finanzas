@@ -1,9 +1,9 @@
-import { MACRO_GROUPS, fmtS, fmtDate, fmtTime, dayKey, getPeriodRanges } from './charts.js';
+import { MACRO_GROUPS, fmtS, fmtDate, fmtTime, dayKey, getPeriodRanges, getMonthCloseAndBalance } from './charts.js';
 import { openCalendar } from './calendar.js';
 
 const $ = id => document.getElementById(id);
 
-let ctx, editingId = null, editingCatId = null, txType = "expense", selectedCatId = "comida", txDateStr = "";
+let ctx, editingId = null, editingCatId = null, txType = "expense", selectedCatId = "comida", txDateStr = "", slDir = -1;
 
 export function initModals(appCtx) {
   ctx = appCtx;
@@ -16,27 +16,49 @@ export function initModals(appCtx) {
   $("btn-save-tx").onclick = async () => {
     const amount = Math.max(0, Number($("direct-amount").value || 0));
     if (amount <= 0) return ctx.toast("Ingresa un monto mayor a 0");
-    const [y, m, d] = txDateStr.split("-").map(Number);
-    const [hh, mm] = ($("tx-time").value || "12:00").split(":").map(Number);
-    const ts = new Date(y, m - 1, d, hh || 0, mm || 0).getTime();
-    await ctx.saveTx({ type: txType, amount, catId: selectedCatId, desc: $("tx-desc").value.trim(), timestamp: ts, userId: ctx.state.user.uid, userName: ctx.state.user.name, userColor: ctx.state.user.color || "#38bdf8" }, editingId);
+    const [y, m, d] = txDateStr.split("-").map(Number), [hh, mm] = ($("tx-time").value || "12:00").split(":").map(Number);
+    await ctx.saveTx({ type: txType, amount, catId: selectedCatId, desc: $("tx-desc").value.trim(), timestamp: new Date(y, m - 1, d, hh || 0, mm || 0).getTime(), userId: ctx.state.user.uid, userName: ctx.state.user.name, userColor: ctx.state.user.color || "#38bdf8" }, editingId);
     $("modal-tx").classList.add("hidden");
   };
 
   $("btn-repeat-tx").onclick = async () => {
-    const amount = Math.max(0, Number($("direct-amount").value || 0));
-    if (amount <= 0) return;
+    const amount = Math.max(0, Number($("direct-amount").value || 0)); if (amount <= 0) return;
     await ctx.saveTx({ type: txType, amount, catId: selectedCatId, desc: $("tx-desc").value.trim(), timestamp: Date.now(), userId: ctx.state.user.uid, userName: ctx.state.user.name, userColor: ctx.state.user.color || "#38bdf8" }, null);
-    $("modal-tx").classList.add("hidden");
-    ctx.toast("🔁 Repetido con fecha de hoy");
+    $("modal-tx").classList.add("hidden"); ctx.toast("🔁 Repetido hoy");
   };
   $("btn-delete-tx").onclick = async () => { if (editingId) { await ctx.deleteTx(editingId); $("modal-tx").classList.add("hidden"); } };
 
-  $("btn-config-sl").onclick = () => { $("sl-direct-limit").value = ctx.state.stopLossLimit || 1800; $("modal-sl").classList.remove("hidden"); };
+  // Modal Stop Loss (Arriba/Abajo respecto al cierre mes anterior + edición directa)
+  const setSlDir = d => {
+    slDir = d;
+    $("sl-dir-down").style.cssText = d < 0 ? "background:var(--red);color:#fff;" : "";
+    $("sl-dir-up").style.cssText = d > 0 ? "background:var(--green);color:#fff;" : "";
+    const { mStartBal } = getMonthCloseAndBalance(ctx.state);
+    const delta = Math.abs(Number($("sl-delta").value || 0));
+    $("sl-direct-limit").value = (mStartBal + slDir * delta).toFixed(2);
+  };
+  $("sl-dir-down").onclick = () => setSlDir(-1);
+  $("sl-dir-up").onclick = () => setSlDir(1);
+  $("sl-delta").oninput = () => setSlDir(slDir);
+
+  $("btn-config-sl").onclick = () => {
+    const { mStartBal, curBal } = getMonthCloseAndBalance(ctx.state);
+    $("sl-prev-close").textContent = fmtS(mStartBal); $("sl-cur-bal").textContent = fmtS(curBal);
+    const curH = ctx.state.stopLossLimit !== null && ctx.state.stopLossLimit !== undefined ? Number(ctx.state.stopLossLimit) : (mStartBal - 500);
+    const diff = curH - mStartBal;
+    slDir = diff > 0 ? 1 : -1;
+    $("sl-dir-down").style.cssText = slDir < 0 ? "background:var(--red);color:#fff;" : "";
+    $("sl-dir-up").style.cssText = slDir > 0 ? "background:var(--green);color:#fff;" : "";
+    $("sl-delta").value = Math.abs(diff).toFixed(0);
+    $("sl-direct-limit").value = curH;
+    $("modal-sl").classList.remove("hidden");
+  };
   $("btn-close-sl").onclick = () => $("modal-sl").classList.add("hidden");
   $("btn-save-sl").onclick = async () => {
-    ctx.state.stopLossLimit = Math.max(0, Number($("sl-direct-limit").value || 0));
-    await ctx.saveConfig(); $("modal-sl").classList.add("hidden"); ctx.toast("🛑 Stop Loss fijado");
+    const val = Number($("sl-direct-limit").value);
+    if (isNaN(val)) return ctx.toast("Ingresa un número válido");
+    ctx.state.stopLossLimit = val;
+    await ctx.saveConfig(); $("modal-sl").classList.add("hidden"); ctx.toast("🛑 Horizonte fijado");
   };
 
   $("btn-close-ledger").onclick = () => $("modal-cat-ledger").classList.add("hidden");
@@ -77,10 +99,7 @@ export function initModals(appCtx) {
   };
 }
 
-function updateDateBtn() {
-  $("btn-pick-date").textContent = txDateStr === dayKey(Date.now()) ? "📅 Hoy" : `📅 ${txDateStr.split("-").reverse().join("/")}`;
-}
-
+function updateDateBtn() { $("btn-pick-date").textContent = txDateStr === dayKey(Date.now()) ? "📅 Hoy" : `📅 ${txDateStr.split("-").reverse().join("/")}`; }
 function renderQuickAmounts() {
   const bar = $("quick-amt-bar"); bar.innerHTML = "";
   (ctx.state.quickAmounts || [2.5, 10, 20, 50]).forEach(val => {
@@ -88,7 +107,6 @@ function renderQuickAmounts() {
     b.textContent = `S/ ${Number(val)}`; b.onclick = () => { $("direct-amount").value = Number(val); }; bar.appendChild(b);
   });
 }
-
 function renderTxCats() {
   const g = $("tx-cat-grid"), cats = ctx.state.categories.filter(c => c.type === txType);
   if (!cats.some(c => c.id === selectedCatId) && cats.length) selectedCatId = cats[0].id;
@@ -98,7 +116,6 @@ function renderTxCats() {
     b.innerHTML = `<span>${c.emoji}</span><span>${c.name}</span>`; b.onclick = () => { selectedCatId = c.id; renderTxCats(); }; g.appendChild(b);
   });
 }
-
 function setTxType(t) {
   txType = t; $("type-expense").style.cssText = t === "expense" ? "background:var(--red);color:#fff;" : "";
   $("type-income").style.cssText = t === "income" ? "background:var(--green);color:#fff;" : ""; renderTxCats();
@@ -106,8 +123,7 @@ function setTxType(t) {
 
 export function openTxModal(ex = null) {
   editingId = ex ? ex.id : null; txType = ex ? ex.type : "expense"; selectedCatId = ex ? ex.catId : "comida";
-  const ts = ex ? ex.timestamp : Date.now();
-  txDateStr = dayKey(ts);
+  const ts = ex ? ex.timestamp : Date.now(); txDateStr = dayKey(ts);
   $("tx-modal-title").textContent = ex ? "Editar Registro" : "Anotar Movimiento";
   $("btn-delete-tx").classList.toggle("hidden", !ex); $("btn-repeat-tx").classList.toggle("hidden", !ex);
   $("tx-desc").value = ex ? (ex.desc || "") : ""; $("tx-time").value = fmtTime(ts);
@@ -116,7 +132,6 @@ export function openTxModal(ex = null) {
   $("modal-tx").classList.remove("hidden");
   if (!ex) setTimeout(() => $("direct-amount").focus(), 100);
 }
-
 export function openCatModal(cat = null) {
   editingCatId = cat ? cat.id : null;
   $("nc-modal-title").textContent = cat ? "✏️ Editar Categoría" : "🏷️ Nueva Categoría";
@@ -124,7 +139,6 @@ export function openCatModal(cat = null) {
   $("nc-group").value = cat ? cat.group : "diario"; $("nc-color").value = cat ? cat.color : "#38bdf8";
   $("btn-del-cat").classList.toggle("hidden", !cat); $("modal-new-cat").classList.remove("hidden");
 }
-
 function buildExcel(movs) {
   return ["Fecha\tHora\tCategoría\tGrupo\tTipo\tDescripción\tMonto (S/)\tUsuario", ...[...movs].sort((a,b)=>a.timestamp-b.timestamp).map(m => {
     const c = ctx.state.categories.find(x => x.id === m.catId) || { emoji: "📦", name: "Otros", group: "secundario" };
@@ -132,7 +146,6 @@ function buildExcel(movs) {
   })].join("\n");
 }
 export function showExcel(txt, title = "📋 Texto para Copiar") { $("excel-modal-title").textContent = title; $("excel-textarea").value = txt; $("modal-excel").classList.remove("hidden"); }
-
 export function openCategoryLedger(catId) {
   const c = ctx.state.categories.find(x => x.id === catId) || { emoji: "📦", name: "Otros" }, { start, end } = getPeriodRanges(ctx.state.timeframe, ctx.state.periodOffset);
   const list = ctx.state.movements.filter(m => m.catId === catId && m.timestamp >= start && m.timestamp <= end).sort((a,b) => b.timestamp - a.timestamp);
