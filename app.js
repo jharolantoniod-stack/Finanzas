@@ -5,7 +5,7 @@ import { firebaseConfig } from './firebase-config.js';
 import { MACRO_GROUPS, fmtS, fmtTime, dayKey, prettyDayLabel, getPeriodRanges, initCharts, renderChartsTab, openFullscreenChart } from './charts.js';
 import { renderDonutTab } from './donuts.js';
 import { renderScheduledUI, openSchedModal } from './sched.js';
-import { initModals, openTxModal, openCategoryLedger, openCatModal, showExcel, renderSimModal } from './modals.js';
+import { initModals, openTxModal, openCategoryLedger, openCatModal, showExcel, renderSimModal, renderProjectionPanel } from './modals.js';
 import { openCalendar } from './calendar.js';
 
 const IS_DEMO = !firebaseConfig.apiKey || firebaseConfig.apiKey === "PEGAR_AQUI_TU_API_KEY";
@@ -166,6 +166,7 @@ function renderAll() {
   renderRecords();
   renderSettings();
   renderSimModal();
+  renderProjectionPanel($("rec-proj-summary"), $("rec-proj-list"));
 }
 
 function getFilteredRecords() {
@@ -228,12 +229,22 @@ function renderSettings() {
 }
 
 const switchTab = t => { document.querySelectorAll(".nav-item").forEach(x => x.classList.toggle("active", x.dataset.tab === t)); ["charts","donuts","records","settings"].forEach(k => $(`tab-${k}`).classList.toggle("hidden", k !== t)); renderAll(); };
-const switchRecSub = sub => { $("rec-sub-daily").classList.toggle("active", sub === "daily"); $("rec-sub-sched").classList.toggle("active", sub === "sched"); $("daily-view").classList.toggle("hidden", sub !== "daily"); $("sched-view").classList.toggle("hidden", sub !== "sched"); };
+const switchRecSub = sub => {
+  ["daily","sched","proj"].forEach(k => {
+    $(`rec-sub-${k}`).classList.toggle("active", k === sub);
+    $(`${k}-view`).classList.toggle("hidden", k !== sub);
+  });
+  if (sub === "proj") renderProjectionPanel($("rec-proj-summary"), $("rec-proj-list"));
+};
 
 document.querySelectorAll(".nav-item").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
 $("btn-top-sched").onclick = () => { switchTab("records"); switchRecSub("sched"); };
-$("rec-sub-daily").onclick = () => switchRecSub("daily"); $("rec-sub-sched").onclick = () => switchRecSub("sched");
+$("rec-sub-daily").onclick = () => switchRecSub("daily");
+$("rec-sub-sched").onclick = () => switchRecSub("sched");
+$("rec-sub-proj").onclick = () => switchRecSub("proj");
 $("btn-new-sched").onclick = () => openSchedModal(null, state, ctxObj);
+$("btn-rec-open-sim").onclick = () => $("btn-open-sim").click();
+$("btn-rec-clear-sim").onclick = () => clearSim();
 
 document.querySelectorAll(".seg-btn[data-tf]").forEach(b => b.onclick = () => { state.timeframe = b.dataset.tf; state.periodOffset = 0; document.querySelectorAll(".seg-btn[data-tf]").forEach(x => x.classList.toggle("active", x.dataset.tf === state.timeframe)); renderAll(); });
 document.querySelectorAll(".seg-btn[data-rtf]").forEach(b => b.onclick = () => { state.recTimeframe = b.dataset.rtf; state.recOffset = 0; document.querySelectorAll(".seg-btn[data-rtf]").forEach(x => x.classList.toggle("active", x.dataset.rtf === state.recTimeframe)); renderRecords(); });
