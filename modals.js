@@ -1,9 +1,10 @@
-import { MACRO_GROUPS, fmtS, fmtDate, fmtTime, dayKey, getPeriodRanges, getMonthCloseAndBalance } from './charts.js';
+import { MACRO_GROUPS, fmtS, fmtDate, fmtTime, dayKey, getPeriodRanges, getMonthCloseAndBalance, computeMonthProjection } from './charts.js';
 import { openCalendar } from './calendar.js';
 
 const $ = id => document.getElementById(id);
 
 let ctx, editingId = null, editingCatId = null, txType = "expense", selectedCatId = "comida", txDateStr = "", slDir = -1;
+let simType = "expense", simDateStr = dayKey(Date.now());
 
 export function initModals(appCtx) {
   ctx = appCtx;
@@ -28,75 +29,122 @@ export function initModals(appCtx) {
   };
   $("btn-delete-tx").onclick = async () => { if (editingId) { await ctx.deleteTx(editingId); $("modal-tx").classList.add("hidden"); } };
 
-  // Modal Stop Loss (Arriba/Abajo respecto al cierre mes anterior + edición directa)
+  // Simulador / Proyección
+  const setSimType = t => {
+    simType = t;
+    $("sim-type-exp").style.cssText = t === "expense" ? "background:var(--red);color:#fff;" : "";
+    $("sim-type-inc").style.cssText = t === "income" ? "background:var(--green);color:#fff;" : "";
+  };
+  $("sim-type-exp").onclick = () => setSimType("expense");
+  $("sim-type-inc").onclick = () => setSimType("income");
+  $("btn-sim-date").onclick = () => openCalendar(simDateStr, ds => { simDateStr = ds; $("btn-sim-date").textContent = `📅 ${ds.split("-").reverse().join("/")}`; });
+  $("btn-open-sim").onclick = () => {
+    simDateStr = dayKey(Date.now());
+    $("btn-sim-date").textContent = "📅 Hoy";
+    $("sim-include-sched").checked = ctx.state.includeSchedInProj !== false;
+    setSimType("expense"); renderSimModal();
+    $("modal-sim").classList.remove("hidden");
+  };
+  $("btn-close-sim").onclick = () => $("modal-sim").classList.add("hidden");
+  $("sim-include-sched").onchange = () => { ctx.state.includeSchedInProj = $("sim-include-sched").checked; ctx.refreshCharts(); renderSimModal(); };
+  $("btn-add-sim").onclick = async () => {
+    const title = $("sim-title").value.trim(), amount = Math.max(0, Number($("sim-amount").value || 0));
+    if (!title || amount <= 0) return ctx.toast("Escribe concepto y monto");
+    await ctx.addSim({ title, amount, type: simType, date: simDateStr, userName: ctx.state.user.name });
+    $("sim-title").value = ""; $("sim-amount").value = "";
+    if (!ctx.state.showProjection) { ctx.state.showProjection = true; ctx.refreshCharts(); }
+  };
+  $("btn-clear-sim").onclick = async () => { await ctx.clearSim(); renderSimModal(); };
+
+  // Stop Loss
   const setSlDir = d => {
     slDir = d;
     $("sl-dir-down").style.cssText = d < 0 ? "background:var(--red);color:#fff;" : "";
     $("sl-dir-up").style.cssText = d > 0 ? "background:var(--green);color:#fff;" : "";
-    const { mStartBal } = getMonthCloseAndBalance(ctx.state);
-    const delta = Math.abs(Number($("sl-delta").value || 0));
+    const { mStartBal } = getMonthCloseAndBalance(ctx.state), delta = Math.abs(Number($("sl-delta").value || 0));
     $("sl-direct-limit").value = (mStartBal + slDir * delta).toFixed(2);
   };
-  $("sl-dir-down").onclick = () => setSlDir(-1);
-  $("sl-dir-up").onclick = () => setSlDir(1);
+  $("sl-dir-down").onclick = () => setSlDir(-1); $("sl-dir-up").onclick = () => setSlDir(1);
   $("sl-delta").oninput = () => setSlDir(slDir);
-
   $("btn-config-sl").onclick = () => {
     const { mStartBal, curBal } = getMonthCloseAndBalance(ctx.state);
     $("sl-prev-close").textContent = fmtS(mStartBal); $("sl-cur-bal").textContent = fmtS(curBal);
     const curH = ctx.state.stopLossLimit !== null && ctx.state.stopLossLimit !== undefined ? Number(ctx.state.stopLossLimit) : (mStartBal - 500);
-    const diff = curH - mStartBal;
-    slDir = diff > 0 ? 1 : -1;
+    const diff = curH - mStartBal; slDir = diff > 0 ? 1 : -1;
     $("sl-dir-down").style.cssText = slDir < 0 ? "background:var(--red);color:#fff;" : "";
     $("sl-dir-up").style.cssText = slDir > 0 ? "background:var(--green);color:#fff;" : "";
-    $("sl-delta").value = Math.abs(diff).toFixed(0);
-    $("sl-direct-limit").value = curH;
+    $("sl-delta").value = Math.abs(diff).toFixed(0); $("sl-direct-limit").value = curH;
     $("modal-sl").classList.remove("hidden");
   };
   $("btn-close-sl").onclick = () => $("modal-sl").classList.add("hidden");
   $("btn-save-sl").onclick = async () => {
-    const val = Number($("sl-direct-limit").value);
-    if (isNaN(val)) return ctx.toast("Ingresa un número válido");
-    ctx.state.stopLossLimit = val;
-    await ctx.saveConfig(); $("modal-sl").classList.add("hidden"); ctx.toast("🛑 Horizonte fijado");
+    const val = Number($("sl-direct-limit").value); if (isNaN(val)) return ctx.toast("Número inválido");
+    ctx.state.stopLossLimit = val; await ctx.saveConfig(); $("modal-sl").classList.add("hidden"); ctx.toast("🛑 Horizonte fijado");
   };
 
   $("btn-close-ledger").onclick = () => $("modal-cat-ledger").classList.add("hidden");
   $("btn-close-excel").onclick = () => $("modal-excel").classList.add("hidden");
-  $("btn-export-all-text").onclick = () => {
-    const { start, end } = getPeriodRanges(ctx.state.recTimeframe, ctx.state.recOffset);
-    showExcel(buildExcel(ctx.state.movements.filter(m => m.timestamp >= start && m.timestamp <= end)), "📋 Texto para Excel");
-  };
+  $("btn-export-all-text").onclick = () => { const { start, end } = getPeriodRanges(ctx.state.recTimeframe, ctx.state.recOffset); showExcel(buildExcel(ctx.state.movements.filter(m => m.timestamp >= start && m.timestamp <= end)), "📋 Texto para Excel"); };
   $("btn-export-settings-excel").onclick = () => showExcel(buildExcel(ctx.state.movements), "📋 Todo el año (Excel)");
   $("btn-copy-textarea").onclick = async () => {
     try { await navigator.clipboard.writeText($("excel-textarea").value); ctx.toast("📋 ¡Copiado!"); }
     catch { $("excel-textarea").select(); document.execCommand("copy"); ctx.toast("📋 Copiado"); }
   };
 
-  $("btn-new-cat").onclick = () => openCatModal(null);
-  $("btn-close-new-cat").onclick = () => $("modal-new-cat").classList.add("hidden");
+  $("btn-new-cat").onclick = () => openCatModal(null); $("btn-close-new-cat").onclick = () => $("modal-new-cat").classList.add("hidden");
   $("btn-del-cat").onclick = async () => {
-    if (!editingCatId || ctx.state.categories.length <= 2) return ctx.toast("Deja al menos 2 categorías");
+    if (!editingCatId || ctx.state.categories.length <= 2) return ctx.toast("Deja al menos 2");
     ctx.state.categories = ctx.state.categories.filter(x => x.id !== editingCatId);
     await ctx.saveConfig(); $("modal-new-cat").classList.add("hidden"); ctx.toast("🗑️ Eliminada");
   };
   $("btn-save-new-cat").onclick = async () => {
     const emoji = $("nc-emoji").value.trim() || "🏷️", name = $("nc-name").value.trim(), group = $("nc-group").value, color = $("nc-color").value;
     if (!name) return ctx.toast("Escribe el nombre");
-    if (editingCatId) {
-      const idx = ctx.state.categories.findIndex(x => x.id === editingCatId);
-      if (idx >= 0) ctx.state.categories[idx] = { ...ctx.state.categories[idx], emoji, name, group, type: group === "ingreso" ? "income" : "expense", color };
-    } else ctx.state.categories.push({ id: "cat_" + Date.now(), emoji, name, group, type: group === "ingreso" ? "income" : "expense", color });
-    await ctx.saveConfig(); $("modal-new-cat").classList.add("hidden"); ctx.toast("✅ Categoría guardada");
+    if (editingCatId) { const i = ctx.state.categories.findIndex(x => x.id === editingCatId); if (i >= 0) ctx.state.categories[i] = { ...ctx.state.categories[i], emoji, name, group, type: group === "ingreso" ? "income" : "expense", color }; }
+    else ctx.state.categories.push({ id: "cat_" + Date.now(), emoji, name, group, type: group === "ingreso" ? "income" : "expense", color });
+    await ctx.saveConfig(); $("modal-new-cat").classList.add("hidden"); ctx.toast("✅ Guardada");
   };
 
   $("btn-new-member").onclick = () => $("modal-member").classList.remove("hidden");
   $("btn-close-member").onclick = () => $("modal-member").classList.add("hidden");
   $("btn-save-member").onclick = async () => {
     const name = $("mem-name").value.trim(), userVal = $("mem-user").value.trim(), pass = $("mem-pass").value, color = $("mem-color").value;
-    if (!name || !userVal || pass.length < 6) return ctx.toast("Completa todos los campos (clave 6+ caracteres)");
+    if (!name || !userVal || pass.length < 6) return ctx.toast("Completa todos los campos (clave 6+)");
     await ctx.addMember({ name, userVal, pass, color }); $("modal-member").classList.add("hidden");
   };
+}
+
+export function renderSimModal() {
+  if (!ctx || $("modal-sim").classList.contains("hidden")) return;
+  const { curBal } = getMonthCloseAndBalance(ctx.state);
+  const { projectedEndBal, autoItems, autoTotal, simNet } = computeMonthProjection(ctx.state, curBal, Math.floor(Date.now() / 1000));
+  const h = ctx.state.stopLossLimit !== null && ctx.state.stopLossLimit !== undefined ? Number(ctx.state.stopLossLimit) : null;
+  const slDiff = h !== null ? projectedEndBal - h : null;
+
+  $("sim-modal-summary").innerHTML = `
+    <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>Saldo real hoy:</span><strong class="tabular">${fmtS(curBal)}</strong></div>
+    <div style="display:flex;justify-content:space-between;margin-bottom:4px;color:var(--muted);"><span>Pagos prog. (${autoItems.length}):</span><span class="tabular">-${fmtS(autoTotal)}</span></div>
+    <div style="display:flex;justify-content:space-between;margin-bottom:6px;color:var(--muted);"><span>Simulados (${(ctx.state.simulated||[]).length}):</span><span class="tabular">${simNet>=0?"+":""}${fmtS(simNet)}</span></div>
+    <div style="border-top:1px solid var(--border);padding-top:6px;display:flex;justify-content:space-between;font-size:13px;">
+      <strong>Cierre proyectado:</strong>
+      <strong class="tabular" style="color:${slDiff!==null && slDiff<0?"var(--red)":"var(--amber)"};">${fmtS(projectedEndBal)}</strong>
+    </div>
+    ${slDiff !== null ? `<div style="text-align:right;font-size:11px;margin-top:2px;color:${slDiff>=0?"var(--green-bright)":"var(--red)"};">${slDiff>=0?`✅ ${fmtS(slDiff)} arriba de tu Stop Loss`:`🚨 ${fmtS(Math.abs(slDiff))} debajo de tu Stop Loss`}</div>` : ""}
+  `;
+
+  const box = $("sim-list"); box.innerHTML = "";
+  (ctx.state.simulated || []).forEach(s => {
+    const r = document.createElement("div"); r.className = "tx-item"; r.style.borderColor = "rgba(245,158,11,0.45)";
+    r.innerHTML = `<div><div style="font-size:13px;font-weight:700;">🔮 ${s.title}</div><div style="font-size:11px;color:var(--muted);">${(s.date||"").split("-").reverse().join("/")} · ${s.userName||"Pareja"}</div></div><div style="display:flex;align-items:center;gap:8px;"><span class="tabular" style="font-weight:800;color:${s.type==="income"?"var(--green-bright)":"var(--red)"};">${s.type==="income"?"+":"-"}${fmtS(s.amount)}</span><button class="btn btn-ghost btn-sm" style="color:var(--red);">✕</button></div>`;
+    r.querySelector("button").onclick = () => ctx.deleteSim(s.id);
+    box.appendChild(r);
+  });
+  autoItems.forEach(a => {
+    const r = document.createElement("div"); r.className = "tx-item"; r.style.opacity = "0.78";
+    r.innerHTML = `<div><div style="font-size:12.5px;font-weight:700;">📅 ${a.title}</div><div style="font-size:10.5px;color:var(--muted);">Auto-extraído · ${a.dueDate.split("-").reverse().join("/")}</div></div><span class="tabular" style="font-weight:700;color:var(--red);">-${fmtS(a.amount)}</span>`;
+    box.appendChild(r);
+  });
+  if (!box.innerHTML) box.innerHTML = `<div style="text-align:center;color:var(--muted);font-size:12px;padding:12px;">Sin pagos ni gastos simulados este mes</div>`;
 }
 
 function updateDateBtn() { $("btn-pick-date").textContent = txDateStr === dayKey(Date.now()) ? "📅 Hoy" : `📅 ${txDateStr.split("-").reverse().join("/")}`; }
@@ -126,15 +174,12 @@ export function openTxModal(ex = null) {
   const ts = ex ? ex.timestamp : Date.now(); txDateStr = dayKey(ts);
   $("tx-modal-title").textContent = ex ? "Editar Registro" : "Anotar Movimiento";
   $("btn-delete-tx").classList.toggle("hidden", !ex); $("btn-repeat-tx").classList.toggle("hidden", !ex);
-  $("tx-desc").value = ex ? (ex.desc || "") : ""; $("tx-time").value = fmtTime(ts);
-  $("direct-amount").value = ex ? ex.amount : "";
-  updateDateBtn(); renderQuickAmounts(); setTxType(txType);
-  $("modal-tx").classList.remove("hidden");
+  $("tx-desc").value = ex ? (ex.desc || "") : ""; $("tx-time").value = fmtTime(ts); $("direct-amount").value = ex ? ex.amount : "";
+  updateDateBtn(); renderQuickAmounts(); setTxType(txType); $("modal-tx").classList.remove("hidden");
   if (!ex) setTimeout(() => $("direct-amount").focus(), 100);
 }
 export function openCatModal(cat = null) {
-  editingCatId = cat ? cat.id : null;
-  $("nc-modal-title").textContent = cat ? "✏️ Editar Categoría" : "🏷️ Nueva Categoría";
+  editingCatId = cat ? cat.id : null; $("nc-modal-title").textContent = cat ? "✏️ Editar Categoría" : "🏷️ Nueva Categoría";
   $("nc-emoji").value = cat ? cat.emoji : ""; $("nc-name").value = cat ? cat.name : "";
   $("nc-group").value = cat ? cat.group : "diario"; $("nc-color").value = cat ? cat.color : "#38bdf8";
   $("btn-del-cat").classList.toggle("hidden", !cat); $("modal-new-cat").classList.remove("hidden");
@@ -145,7 +190,7 @@ function buildExcel(movs) {
     return `${fmtDate(m.timestamp)}\t${fmtTime(m.timestamp)}\t${c.emoji} ${c.name}\t${MACRO_GROUPS[c.group]?.name||c.group}\t${m.type==="income"?"Ingreso":"Gasto"}\t${(m.desc||"-").replace(/\t|\n/g," ")}\t${Number(m.amount).toFixed(2)}\t${m.userName||"Pareja"}`;
   })].join("\n");
 }
-export function showExcel(txt, title = "📋 Texto para Copiar") { $("excel-modal-title").textContent = title; $("excel-textarea").value = txt; $("modal-excel").classList.remove("hidden"); }
+export function showExcel(txt, title = "📋 Texto") { $("excel-modal-title").textContent = title; $("excel-textarea").value = txt; $("modal-excel").classList.remove("hidden"); }
 export function openCategoryLedger(catId) {
   const c = ctx.state.categories.find(x => x.id === catId) || { emoji: "📦", name: "Otros" }, { start, end } = getPeriodRanges(ctx.state.timeframe, ctx.state.periodOffset);
   const list = ctx.state.movements.filter(m => m.catId === catId && m.timestamp >= start && m.timestamp <= end).sort((a,b) => b.timestamp - a.timestamp);
