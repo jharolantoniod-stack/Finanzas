@@ -5,7 +5,8 @@ import { firebaseConfig } from './firebase-config.js';
 import { MACRO_GROUPS, fmtS, fmtTime, dayKey, prettyDayLabel, getPeriodRanges, initCharts, renderChartsTab, openFullscreenChart } from './charts.js';
 import { renderDonutTab } from './donuts.js';
 import { renderScheduledUI, openSchedModal } from './sched.js';
-import { initModals, openTxModal, openCategoryLedger, openCatModal } from './modals.js';
+import { initModals, openTxModal, openCategoryLedger, openCatModal, showExcel } from './modals.js';
+import { openCalendar } from './calendar.js';
 
 const IS_DEMO = !firebaseConfig.apiKey || firebaseConfig.apiKey === "PEGAR_AQUI_TU_API_KEY";
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000, PID = "shared_main";
@@ -30,8 +31,9 @@ const normEmail = v => v.includes("@") ? v.trim().toLowerCase() : `${v.trim().to
 
 let app, auth, db;
 const state = {
-  user: null, usersMap: {}, timeframe: "month", periodOffset: 0, pipStep: "auto", trendMode: "groups",
-  distMode: "cats", donutMode: "exp", activeTrendFilters: new Set(["diario", "principal", "secundario"]),
+  user: null, usersMap: {}, timeframe: "month", periodOffset: 0, recTimeframe: "month", recOffset: 0,
+  pipStep: "auto", trendMode: "groups", distMode: "cats", donutMode: "exp",
+  activeTrendFilters: new Set(["diario", "principal", "secundario"]),
   initialCapital: 2500, stopLossLimit: 1800, quickAmounts: [2.5, 10, 20, 50],
   categories: [...DEFAULT_CATS], movements: [], scheduled: []
 };
@@ -57,12 +59,12 @@ async function deleteTx(id) {
 async function saveSched(payload, id) {
   if (IS_DEMO) { id ? Object.assign(state.scheduled.find(s => s.id === id), payload) : state.scheduled.push({ id: "s_" + Date.now(), ...payload }); saveDemo(); renderAll(); }
   else { id ? await updateDoc(doc(db, "portfolios", PID, "scheduled", id), payload) : await addDoc(collection(db, "portfolios", PID, "scheduled"), payload); }
-  toast("📅 Pago programado actualizado");
+  toast("📅 Agenda actualizada");
 }
 async function deleteSched(id) {
   if (IS_DEMO) { state.scheduled = state.scheduled.filter(s => s.id !== id); saveDemo(); renderAll(); }
   else await deleteDoc(doc(db, "portfolios", PID, "scheduled", id));
-  toast("🗑️ Pago eliminado");
+  toast("🗑️ Eliminado");
 }
 async function addMember({ name, userVal, pass, color }) {
   if (IS_DEMO) { const uid = "u_" + Date.now(); state.usersMap[uid] = { uid, name, email: normEmail(userVal), color }; saveDemo(); renderSettings(); return toast("✅ Agregado"); }
@@ -135,7 +137,7 @@ function startDemo(name = "Esposo") {
       { id: "m2", type: "expense", amount: 650, catId: "hogar", desc: "Departamento", timestamp: now - 9*day, userId: "u1", userName: "Él", userColor: "#38bdf8" },
       { id: "m3", type: "expense", amount: 38.5, catId: "comida", desc: "Almuerzo", timestamp: now - 2*day, userId: "u2", userName: "Ella", userColor: "#ec4899" }
     ];
-    state.scheduled = [{ id: "s1", title: "Internet Fibra", amount: 89, dueDate: `${d2.getFullYear()}-${p(d2.getMonth()+1)}-${p(d2.getDate())}`, catId: "servicios", freq: "monthly", active: true }];
+    state.scheduled = [{ id: "s1", kind: "pay", title: "Internet Fibra", amount: 89, dueDate: `${d2.getFullYear()}-${p(d2.getMonth()+1)}-${p(d2.getDate())}`, catId: "servicios", freq: "monthly", active: true }];
     saveDemo();
   }
   state.user = state.usersMap.u1 || { uid: "u1", name, color: "#38bdf8" };
@@ -151,22 +153,28 @@ function renderAll() {
   renderSettings();
 }
 
+function getFilteredRecords() {
+  const { start, end } = getPeriodRanges(state.recTimeframe, state.recOffset);
+  const cv = $("filter-cat").value, uv = $("filter-user").value, q = ($("filter-search").value || "").toLowerCase();
+  return [...state.movements].filter(m => m.timestamp >= start && m.timestamp <= end).sort((a, b) => b.timestamp - a.timestamp).filter(m => (cv === "all" || m.catId === cv) && (uv === "all" || m.userName === uv) && (!q || `${m.desc||""} ${m.amount} ${m.userName||""}`.toLowerCase().includes(q)));
+}
+
 function renderRecords() {
-  const { start, end, title } = getPeriodRanges(state.timeframe, state.periodOffset);
-  $("lbl-period-r").textContent = title; $("btn-next-r").style.opacity = state.periodOffset >= 0 ? "0.3" : "1";
+  const { title } = getPeriodRanges(state.recTimeframe, state.recOffset);
+  $("lbl-period-r").textContent = title; $("btn-next-r").style.opacity = state.recOffset >= 0 ? "0.3" : "1";
   const cSel = $("filter-cat"), uSel = $("filter-user"), cv = cSel.value, uv = uSel.value;
   cSel.innerHTML = `<option value="all">Todas las categorías</option>` + state.categories.map(c => `<option value="${c.id}">${c.emoji} ${c.name}</option>`).join("");
   cSel.value = cv || "all";
   const names = [...new Set(state.movements.map(m => m.userName).filter(Boolean))];
   uSel.innerHTML = `<option value="all">Todos los usuarios</option>` + names.map(n => `<option value="${n}">👤 ${n}</option>`).join("");
   uSel.value = uv || "all";
-  const q = ($("filter-search").value || "").toLowerCase();
-  const list = [...state.movements].filter(m => m.timestamp >= start && m.timestamp <= end).sort((a, b) => b.timestamp - a.timestamp).filter(m => (cSel.value === "all" || m.catId === cSel.value) && (uSel.value === "all" || m.userName === uSel.value) && (!q || `${m.desc||""} ${m.amount} ${m.userName||""}`.toLowerCase().includes(q)));
 
+  const list = getFilteredRecords();
   $("rec-inc").textContent = `+${fmtS(list.filter(m => m.type === "income").reduce((s, m) => s + Number(m.amount), 0))}`;
   $("rec-exp").textContent = `-${fmtS(list.filter(m => m.type === "expense").reduce((s, m) => s + Number(m.amount), 0))}`;
+
   const byDay = {}; list.forEach(m => { const k = dayKey(m.timestamp); (byDay[k] = byDay[k] || []).push(m); });
-  const box = $("history-list"); box.innerHTML = Object.keys(byDay).length ? "" : `<div style="text-align:center;color:var(--muted);padding:20px;font-size:13px;">Sin registros</div>`;
+  const box = $("history-list"); box.innerHTML = Object.keys(byDay).length ? "" : `<div style="text-align:center;color:var(--muted);padding:20px;font-size:13px;">Sin registros en este periodo</div>`;
   Object.entries(byDay).forEach(([dk, items]) => {
     const dExp = items.filter(x => x.type === "expense").reduce((s, x) => s + Number(x.amount), 0), dInc = items.filter(x => x.type === "income").reduce((s, x) => s + Number(x.amount), 0);
     const g = document.createElement("div"); g.className = "day-group";
@@ -197,40 +205,50 @@ function renderSettings() {
   });
 }
 
-const switchTab = t => {
-  document.querySelectorAll(".nav-item").forEach(x => x.classList.toggle("active", x.dataset.tab === t));
-  ["charts","donuts","records","settings"].forEach(k => $(`tab-${k}`).classList.toggle("hidden", k !== t));
-  renderAll();
-};
-const switchRecSub = sub => {
-  $("rec-sub-daily").classList.toggle("active", sub === "daily"); $("rec-sub-sched").classList.toggle("active", sub === "sched");
-  $("daily-view").classList.toggle("hidden", sub !== "daily"); $("sched-view").classList.toggle("hidden", sub !== "sched");
-};
+const switchTab = t => { document.querySelectorAll(".nav-item").forEach(x => x.classList.toggle("active", x.dataset.tab === t)); ["charts","donuts","records","settings"].forEach(k => $(`tab-${k}`).classList.toggle("hidden", k !== t)); renderAll(); };
+const switchRecSub = sub => { $("rec-sub-daily").classList.toggle("active", sub === "daily"); $("rec-sub-sched").classList.toggle("active", sub === "sched"); $("daily-view").classList.toggle("hidden", sub !== "daily"); $("sched-view").classList.toggle("hidden", sub !== "sched"); };
 
 document.querySelectorAll(".nav-item").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
 $("btn-top-sched").onclick = () => { switchTab("records"); switchRecSub("sched"); };
-$("rec-sub-daily").onclick = () => switchRecSub("daily");
-$("rec-sub-sched").onclick = () => switchRecSub("sched");
+$("rec-sub-daily").onclick = () => switchRecSub("daily"); $("rec-sub-sched").onclick = () => switchRecSub("sched");
 $("btn-new-sched").onclick = () => openSchedModal(null, state, ctxObj);
 
 document.querySelectorAll(".seg-btn[data-tf]").forEach(b => b.onclick = () => { state.timeframe = b.dataset.tf; state.periodOffset = 0; document.querySelectorAll(".seg-btn[data-tf]").forEach(x => x.classList.toggle("active", x.dataset.tf === state.timeframe)); renderAll(); });
-["btn-prev-d", "btn-prev-r"].forEach(id => $(id).onclick = () => { state.periodOffset--; renderAll(); });
-["btn-next-d", "btn-next-r"].forEach(id => $(id).onclick = () => { if (state.periodOffset < 0) { state.periodOffset++; renderAll(); } });
+document.querySelectorAll(".seg-btn[data-rtf]").forEach(b => b.onclick = () => { state.recTimeframe = b.dataset.rtf; state.recOffset = 0; document.querySelectorAll(".seg-btn[data-rtf]").forEach(x => x.classList.toggle("active", x.dataset.rtf === state.recTimeframe)); renderRecords(); });
+$("btn-prev-d").onclick = () => { state.periodOffset--; renderDonutTab(state, openCategoryLedger); };
+$("btn-next-d").onclick = () => { if (state.periodOffset < 0) { state.periodOffset++; renderDonutTab(state, openCategoryLedger); } };
+$("btn-prev-r").onclick = () => { state.recOffset--; renderRecords(); };
+$("btn-next-r").onclick = () => { if (state.recOffset < 0) { state.recOffset++; renderRecords(); } };
+$("lbl-period-r").onclick = () => {
+  if (state.recTimeframe !== "day") return;
+  const { start } = getPeriodRanges("day", state.recOffset);
+  openCalendar(dayKey(start), ds => {
+    const [y, m, d] = ds.split("-").map(Number), n = new Date();
+    const t0 = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime(), t1 = new Date(y, m - 1, d).getTime();
+    state.recOffset = Math.round((t1 - t0) / 86400000); renderRecords();
+  });
+};
+
+$("btn-wa-summary").onclick = () => {
+  const { title } = getPeriodRanges(state.recTimeframe, state.recOffset), list = getFilteredRecords();
+  const inc = list.filter(m => m.type === "income").reduce((s, m) => s + Number(m.amount), 0);
+  const exp = list.filter(m => m.type === "expense").reduce((s, m) => s + Number(m.amount), 0);
+  const cats = {}; list.filter(m => m.type === "expense").forEach(m => cats[m.catId] = (cats[m.catId] || 0) + Number(m.amount));
+  const top = Object.entries(cats).sort((a,b) => b[1]-a[1]).slice(0, 4).map(([id, v]) => { const c = state.categories.find(x => x.id === id) || { emoji: "📦", name: "Otros" }; return `• ${c.emoji} ${c.name}: ${fmtS(v)}`; }).join("\n");
+  showExcel(`📊 *Resumen ${title.replace(" 📅","")}*\n💚 Ingresos: ${fmtS(inc)}\n🔴 Gastos: ${fmtS(exp)}\n💰 Balance: ${fmtS(inc - exp)}\n${top ? "\n*Mayores gastos:*\n" + top : ""}`, "💬 Resumen para WhatsApp");
+};
 
 document.querySelectorAll(".pip-btn[data-pip]").forEach(b => b.onclick = () => { state.pipStep = b.dataset.pip; document.querySelectorAll(".pip-btn[data-pip]").forEach(x => x.classList.toggle("active", x.dataset.pip === state.pipStep)); renderChartsTab(state); });
-$("btn-fs-main").onclick = () => openFullscreenChart("main", state);
-$("btn-fs-trend").onclick = () => openFullscreenChart("trend", state);
+$("btn-fs-main").onclick = () => openFullscreenChart("main", state); $("btn-fs-trend").onclick = () => openFullscreenChart("trend", state);
 $("trend-mode-groups").onclick = () => { state.trendMode = "groups"; $("trend-mode-groups").classList.add("active"); $("trend-mode-cats").classList.remove("active"); renderChartsTab(state); };
 $("trend-mode-cats").onclick = () => { state.trendMode = "cats"; $("trend-mode-cats").classList.add("active"); $("trend-mode-groups").classList.remove("active"); renderChartsTab(state); };
 
 const setDonutMode = m => { state.donutMode = m; ["exp","all","inc"].forEach(k => $(`donut-mode-${k}`).classList.toggle("active", k === m)); renderDonutTab(state, openCategoryLedger); };
-$("donut-mode-exp").onclick = () => setDonutMode("exp");
-$("donut-mode-all").onclick = () => setDonutMode("all");
-$("donut-mode-inc").onclick = () => setDonutMode("inc");
+$("donut-mode-exp").onclick = () => setDonutMode("exp"); $("donut-mode-all").onclick = () => setDonutMode("all"); $("donut-mode-inc").onclick = () => setDonutMode("inc");
 $("dist-mode-cats").onclick = () => { state.distMode = "cats"; $("dist-mode-cats").classList.add("active"); $("dist-mode-groups").classList.remove("active"); renderDonutTab(state, openCategoryLedger); };
 $("dist-mode-groups").onclick = () => { state.distMode = "groups"; $("dist-mode-groups").classList.add("active"); $("dist-mode-cats").classList.remove("active"); renderDonutTab(state, openCategoryLedger); };
 
 ["filter-cat","filter-user","filter-search"].forEach(id => $(id).addEventListener("input", renderRecords));
-$("btn-save-capital").onclick = async () => { state.initialCapital = Number($("input-init-capital").value || 0); await saveConfig(); toast("🏦 Capital guardado"); };
-$("btn-save-qa").onclick = async () => { state.quickAmounts = [0,1,2,3].map(i => Number($(`qa-${i}`).value || 0) || 1); await saveConfig(); toast("⚡ Montos rápidos guardados"); };
+$("btn-save-capital").onclick = async () => { state.initialCapital = Number($("input-init-capital").value || 0); await saveConfig(); toast("🏦 Guardado"); };
+$("btn-save-qa").onclick = async () => { state.quickAmounts = [0,1,2,3].map(i => Number($(`qa-${i}`).value || 0) || 1); await saveConfig(); toast("⚡ Guardado"); };
 $("btn-logout").onclick = async () => { localStorage.removeItem("fv_login_ts"); localStorage.removeItem("fv_demo_active"); if (!IS_DEMO && auth) await signOut(auth); showLogin(); };
