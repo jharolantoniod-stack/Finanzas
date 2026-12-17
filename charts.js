@@ -15,28 +15,34 @@ export const prettyDayLabel = dk => {
   return new Date(y, m - 1, d).toLocaleDateString("es-PE", { weekday: "short", day: "numeric", month: "short" });
 };
 
-function parseChartTime(t) {
-  if (typeof t === "number") return new Date(t * 1000);
-  if (typeof t === "string") { const [y, m, d] = t.split("-").map(Number); return new Date(y, m - 1, d, 12, 0); }
-  if (t && t.year) return new Date(t.year, t.month - 1, t.day, 12, 0);
-  return new Date();
+function toDayKeyFromChart(t) {
+  if (typeof t === "string") return t;
+  if (t && t.year) return `${t.year}-${pad(t.month)}-${pad(t.day)}`;
+  return dayKey(typeof t === "number" ? t * 1000 : Date.now());
 }
 
 function formatAxisLabel(t, full) {
-  const d = parseChartTime(t), dk = dayKey(d.getTime()), today = dayKey(Date.now()), yest = dayKey(Date.now() - 86400000);
-  const ds = `${pad(d.getDate())}/${pad(d.getMonth()+1)}`;
-  if (!full) return dk === today ? "Hoy" : dk === yest ? "Ayer" : ds;
-  if (dk === today) return `Hoy ${ds}`;
-  if (dk === yest) return `Ayer ${ds}`;
-  return `${DOW[d.getDay()]} ${ds}`;
+  const dk = toDayKeyFromChart(t), [y, m, d] = dk.split("-").map(Number), dt = new Date(y, m - 1, d);
+  const today = dayKey(Date.now()), yest = dayKey(Date.now() - 86400000);
+  if (dk === today) return full ? `Hoy ${pad(d)}/${pad(m)}` : `Hoy ${d}`;
+  if (dk === yest) return full ? `Ayer ${pad(d)}/${pad(m)}` : `Ayer ${d}`;
+  return full ? `${DOW[dt.getDay()]} ${pad(d)}/${pad(m)}` : `${DOW[dt.getDay()]} ${d}`;
 }
 
+let dailyInfoMap = {};
+
 function formatCrosshairLabel(t) {
-  const d = parseChartTime(t), dk = dayKey(d.getTime()), today = dayKey(Date.now()), yest = dayKey(Date.now() - 86400000);
+  const dk = toDayKeyFromChart(t), [y, m, d] = dk.split("-").map(Number), dt = new Date(y, m - 1, d);
+  const today = dayKey(Date.now()), yest = dayKey(Date.now() - 86400000);
   const tag = dk === today ? "Hoy · " : dk === yest ? "Ayer · " : "";
-  const isFuture = d.getTime() > Date.now() + 60000;
-  const fTxt = d.toLocaleDateString("es-PE", { weekday: "short", day: "numeric", month: "short" });
-  return isFuture ? `${fTxt} (Proy.)` : `${tag}${fTxt} ${fmtTime(d.getTime())}`;
+  const base = `${tag}${dt.toLocaleDateString("es-PE", { weekday: "short", day: "numeric", month: "short" })}`;
+  const info = dailyInfoMap[dk];
+  if (info && info.count > 0) {
+    const p = []; if (info.inc > 0) p.push(`+${fmtS(info.inc)}`); if (info.exp > 0) p.push(`-${fmtS(info.exp)}`);
+    return `${base} (${info.count} mov: ${p.join(" ")})`;
+  }
+  if (info && info.projLabels.length) return `${base} (Proy: ${info.projLabels.join(", ")})`;
+  return base;
 }
 
 export function getPeriodRanges(tf, offset = 0) {
@@ -53,20 +59,20 @@ export function getPeriodRanges(tf, offset = 0) {
     end = offset === 0 ? Date.now() : start + 7 * 86400000 - 1;
     prevStart = start - 7 * 86400000; prevEnd = start - 1; label = "la semana"; prevLabel = "la sem. ant.";
     title = offset === 0 ? "Esta Semana" : `Sem ${fmtDate(start).slice(0,5)} - ${fmtDate(start + 6*86400000).slice(0,5)}`;
-  } else if (tf === "month") {
-    const d = new Date(now.getFullYear(), now.getMonth() + offset, 1, 0, 0, 0);
-    start = d.getTime(); end = offset === 0 ? Date.now() : new Date(d.getFullYear(), d.getMonth() + 1, 1, 0, 0, 0).getTime() - 1;
-    prevStart = new Date(d.getFullYear(), d.getMonth() - 1, 1, 0, 0, 0).getTime(); prevEnd = start - 1;
-    label = "el mes"; prevLabel = "el mes ant."; title = d.toLocaleDateString("es-PE", { month: "short", year: "numeric" }).toUpperCase();
   } else if (tf === "quarter") {
     const q = Math.floor(now.getMonth() / 3) * 3 + offset * 3, d = new Date(now.getFullYear(), q, 1, 0, 0, 0);
     start = d.getTime(); end = offset === 0 ? Date.now() : new Date(d.getFullYear(), d.getMonth() + 3, 1, 0, 0, 0).getTime() - 1;
     prevStart = new Date(d.getFullYear(), d.getMonth() - 3, 1, 0, 0, 0).getTime(); prevEnd = start - 1;
     label = "el trimestre"; prevLabel = "el trim. ant."; title = `T${Math.floor(d.getMonth()/3)+1} ${d.getFullYear()}`;
-  } else {
+  } else if (tf === "year") {
     const y = now.getFullYear() + offset;
     start = new Date(y, 0, 1, 0, 0, 0).getTime(); end = offset === 0 ? Date.now() : new Date(y + 1, 0, 1, 0, 0, 0).getTime() - 1;
     prevStart = new Date(y - 1, 0, 1, 0, 0, 0).getTime(); prevEnd = start - 1; label = "el año"; prevLabel = "el año ant."; title = String(y);
+  } else {
+    const d = new Date(now.getFullYear(), now.getMonth() + offset, 1, 0, 0, 0);
+    start = d.getTime(); end = offset === 0 ? Date.now() : new Date(d.getFullYear(), d.getMonth() + 1, 1, 0, 0, 0).getTime() - 1;
+    prevStart = new Date(d.getFullYear(), d.getMonth() - 1, 1, 0, 0, 0).getTime(); prevEnd = start - 1;
+    label = "el mes"; prevLabel = "el mes ant."; title = d.toLocaleDateString("es-PE", { month: "short", year: "numeric" }).toUpperCase();
   }
   return { start, end, prevStart, prevEnd, label, prevLabel, title };
 }
@@ -74,14 +80,11 @@ export function getPeriodRanges(tf, offset = 0) {
 export function getMonthCloseAndBalance(state) {
   const now = new Date(), mStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0).getTime();
   let mStartBal = state.initialCapital, curBal = state.initialCapital;
-  state.movements.forEach(m => {
-    const d = m.type === "income" ? Number(m.amount) : -Number(m.amount);
-    curBal += d; if (m.timestamp < mStart) mStartBal += d;
-  });
+  state.movements.forEach(m => { const d = m.type === "income" ? Number(m.amount) : -Number(m.amount); curBal += d; if (m.timestamp < mStart) mStartBal += d; });
   return { mStartBal, curBal };
 }
 
-export function computeMonthProjection(state, curBal, lastRealT) {
+export function computeMonthProjection(state, curBal) {
   const now = new Date(), todayStr = dayKey(Date.now());
   const endMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
   const endStr = `${endMonth.getFullYear()}-${pad(endMonth.getMonth()+1)}-${pad(endMonth.getDate())}`;
@@ -89,71 +92,80 @@ export function computeMonthProjection(state, curBal, lastRealT) {
 
   if (state.includeSchedInProj !== false) {
     (state.scheduled || []).filter(s => s.active !== false && Number(s.amount || 0) > 0 && s.dueDate <= endStr).forEach(s => {
-      const dk = s.dueDate < todayStr ? todayStr : s.dueDate;
-      events.push({ dk, delta: -Number(s.amount), label: s.title });
+      const dk = s.dueDate <= todayStr ? (todayStr < endStr ? dayKey(Date.now() + 86400000) : todayStr) : s.dueDate;
+      events.push({ dk, delta: -Number(s.amount), label: `${s.title} (-${fmtS(s.amount)})` });
       autoItems.push(s);
     });
   }
   (state.simulated || []).forEach(s => {
-    const raw = s.date || todayStr, dk = raw < todayStr ? todayStr : (raw > endStr ? endStr : raw);
-    events.push({ dk, delta: s.type === "income" ? Number(s.amount) : -Number(s.amount), label: s.title });
+    const raw = s.date || todayStr;
+    const dk = raw <= todayStr ? (todayStr < endStr ? dayKey(Date.now() + 86400000) : todayStr) : (raw > endStr ? endStr : raw);
+    const d = s.type === "income" ? Number(s.amount) : -Number(s.amount);
+    events.push({ dk, delta: d, label: `${s.title} (${d>=0?"+":"-"}${fmtS(s.amount)})` });
   });
 
-  const dailyDelta = {};
-  events.forEach(ev => { dailyDelta[ev.dk] = (dailyDelta[ev.dk] || 0) + ev.delta; });
+  const dailyDelta = {}, projLblMap = {};
+  events.forEach(ev => {
+    dailyDelta[ev.dk] = (dailyDelta[ev.dk] || 0) + ev.delta;
+    (projLblMap[ev.dk] = projLblMap[ev.dk] || []).push(ev.label);
+  });
 
-  let bal = curBal + (dailyDelta[todayStr] || 0), prevT = lastRealT || Math.floor(Date.now() / 1000);
-  const projPts = [{ time: prevT, value: Number(curBal.toFixed(2)) }];
-  if (dailyDelta[todayStr]) { prevT += 3600; projPts.push({ time: prevT, value: Number(bal.toFixed(2)) }); }
-
-  const cur = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0, 0);
-  while (cur.getTime() <= endMonth.getTime()) {
-    const dk = dayKey(cur.getTime());
-    bal += (dailyDelta[dk] || 0);
-    const t = Math.max(Math.floor(cur.getTime() / 1000), prevT + 1); prevT = t;
-    projPts.push({ time: t, value: Number(bal.toFixed(2)) });
-    cur.setDate(cur.getDate() + 1);
+  let bal = curBal;
+  const projPts = [];
+  if (todayStr === endStr) {
+    bal += (dailyDelta[todayStr] || 0);
+    projPts.push({ time: todayStr, value: Number(bal.toFixed(2)) });
+  } else {
+    projPts.push({ time: todayStr, value: Number(curBal.toFixed(2)) });
+    const cur = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0, 0);
+    while (cur.getTime() <= endMonth.getTime()) {
+      const dk = dayKey(cur.getTime());
+      bal += (dailyDelta[dk] || 0);
+      projPts.push({ time: dk, value: Number(bal.toFixed(2)) });
+      cur.setDate(cur.getDate() + 1);
+    }
   }
+
   const autoTotal = autoItems.reduce((a, s) => a + Number(s.amount || 0), 0);
   const simNet = (state.simulated || []).reduce((a, s) => a + (s.type === "income" ? Number(s.amount) : -Number(s.amount)), 0);
-  return { projPts, projectedEndBal: bal, autoItems, autoTotal, simNet };
+  return { projPts, projectedEndBal: bal, autoItems, autoTotal, simNet, projLblMap };
 }
 
 const $ = id => document.getElementById(id);
 let mainChart, mainSeries, projSeries, trendChart, fsChart, mainPL = [], slLine = null;
-let lastEqPts = [], lastProjPts = [], lastMarkers = [], lastTrendSeries = [], currentHorizon = null, projBounds = null, lastStartMs = Date.now();
+let lastEqPts = [], lastProjPts = [], lastMarkers = [], lastTrendSeries = [], currentHorizon = null, projBounds = null;
 
-const baseOpts = (w, h, timeVis = true, fullAxis = false) => ({
+const baseOpts = (w, h, fullAxis = false) => ({
   width: w, height: h,
   layout: { attributionLogo: false, background: { color: "#131722" }, textColor: "#848e9c", fontSize: 11 },
   grid: { vertLines: { color: "rgba(42,46,57,0.45)" }, horzLines: { color: "rgba(42,46,57,0.45)" } },
   rightPriceScale: { borderColor: "#2a2e39", scaleMargins: { top: 0.14, bottom: 0.14 } },
-  timeScale: { borderColor: "#2a2e39", timeVisible: timeVis, secondsVisible: false, tickMarkFormatter: t => formatAxisLabel(t, fullAxis) },
+  timeScale: { borderColor: "#2a2e39", timeVisible: false, secondsVisible: false, tickMarkFormatter: t => formatAxisLabel(t, fullAxis) },
   crosshair: { mode: 1 },
   localization: { priceFormatter: p => `${p < 0 ? "-" : ""}S/ ${Math.abs(p).toFixed(0)}`, timeFormatter: formatCrosshairLabel }
 });
 
 export function initCharts() {
   if (mainChart || typeof LightweightCharts === "undefined") return;
-  mainChart = LightweightCharts.createChart($("tv-main-chart"), baseOpts($("tv-main-chart").clientWidth, 310, true, false));
+  mainChart = LightweightCharts.createChart($("tv-main-chart"), baseOpts($("tv-main-chart").clientWidth, 310, false));
   mainSeries = mainChart.addAreaSeries({
     lineColor: "#089981", topColor: "rgba(8,153,129,0.38)", bottomColor: "rgba(8,153,129,0.02)", lineWidth: 2, title: "Capital", lastValueVisible: true,
     autoscaleInfoProvider: orig => {
-      const res = orig();
-      if (res) {
-        if (currentHorizon !== null) { res.priceRange.minValue = Math.min(res.priceRange.minValue, currentHorizon - 50); res.priceRange.maxValue = Math.max(res.priceRange.maxValue, currentHorizon + 50); }
-        if (projBounds) { res.priceRange.minValue = Math.min(res.priceRange.minValue, projBounds.min - 40); res.priceRange.maxValue = Math.max(res.priceRange.maxValue, projBounds.max + 40); }
+      const r = orig();
+      if (r) {
+        if (currentHorizon !== null) { r.priceRange.minValue = Math.min(r.priceRange.minValue, currentHorizon - 50); r.priceRange.maxValue = Math.max(r.priceRange.maxValue, currentHorizon + 50); }
+        if (projBounds) { r.priceRange.minValue = Math.min(r.priceRange.minValue, projBounds.min - 40); r.priceRange.maxValue = Math.max(r.priceRange.maxValue, projBounds.max + 40); }
       }
-      return res;
+      return r;
     }
   });
   projSeries = mainChart.addLineSeries({ color: "#f59e0b", lineWidth: 2, lineStyle: 2, title: "Proyección", lastValueVisible: true, priceLineVisible: false });
   mainChart.subscribeCrosshairMove(p => {
     const v = p.time && p.seriesData ? (p.seriesData.get(mainSeries) || p.seriesData.get(projSeries)) : null;
-    $("crosshair-date").textContent = p.time ? formatCrosshairLabel(p.time) : "Desliza para ver día";
+    $("crosshair-date").textContent = p.time ? formatCrosshairLabel(p.time) : "Desliza para ver el día";
     $("crosshair-val").textContent = v ? fmtS(v.value) : "--";
   });
-  trendChart = LightweightCharts.createChart($("tv-trend-chart"), baseOpts($("tv-trend-chart").clientWidth, 190, false, false));
+  trendChart = LightweightCharts.createChart($("tv-trend-chart"), baseOpts($("tv-trend-chart").clientWidth, 190, false));
   $("btn-close-fs").onclick = () => { $("modal-fs-chart").classList.add("hidden"); if (fsChart) { fsChart.remove(); fsChart = null; } };
   window.addEventListener("resize", () => {
     if ($("tv-main-chart").clientWidth) mainChart.applyOptions({ width: $("tv-main-chart").clientWidth });
@@ -176,62 +188,64 @@ function applyPipGrid(chart, series, plArr, data, step) {
   }
 }
 
-export function applyZoom(chart, mode) {
+function applyChartRange(chart, tfMode, startMs, hasProj) {
   if (!chart) return;
   try {
-    if (mode === "7d") chart.timeScale().setVisibleRange({ from: Math.floor((Date.now() - 7 * 86400000) / 1000), to: Math.floor((Date.now() + 3 * 86400000) / 1000) });
-    else if (mode === "real") chart.timeScale().setVisibleRange({ from: Math.floor(lastStartMs / 1000), to: Math.floor(Date.now() / 1000) + 7200 });
-    else chart.timeScale().fitContent();
+    if (tfMode === "days") {
+      const from = dayKey(Date.now() - 6 * 86400000);
+      const to = hasProj ? dayKey(Date.now() + 3 * 86400000) : dayKey(Date.now());
+      chart.timeScale().setVisibleRange({ from, to });
+    } else if (tfMode === "real") {
+      chart.timeScale().setVisibleRange({ from: dayKey(startMs), to: dayKey(Date.now()) });
+    } else {
+      chart.timeScale().fitContent();
+    }
   } catch { chart.timeScale().fitContent(); }
 }
 
-export function setChartZoom(mode) { applyZoom(mainChart, mode); }
-
 export function renderChartsTab(state) {
-  const { start, prevStart, prevEnd, label, prevLabel } = getPeriodRanges(state.timeframe, 0);
-  lastStartMs = start;
+  const tf = state.chartTf === "auto" || state.chartTf === "days" ? "month" : state.chartTf;
+  const { start, prevStart, prevEnd, label, prevLabel } = getPeriodRanges(tf, 0);
   const sorted = [...state.movements].sort((a, b) => a.timestamp - b.timestamp);
   const now = new Date(), mStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0).getTime();
-  let startBal = state.initialCapital, curBal = state.initialCapital, mStartBal = state.initialCapital, pInc = 0, pExp = 0, prevExp = 0;
-  const periodExpMovs = [], periodIncMovs = [], movPts = [];
-  let maxExpMov = null, maxIncMov = null;
 
+  let startBal = state.initialCapital, curBal = state.initialCapital, mStartBal = state.initialCapital, pInc = 0, pExp = 0, prevExp = 0;
+  const periodExpMovs = [], periodIncMovs = [];
+  let maxExpMov = null, maxIncMov = null;
+  dailyInfoMap = {};
+
+  const dailyDelta = {};
   sorted.forEach(m => {
     const amt = Number(m.amount), delta = m.type === "income" ? amt : -amt;
-    curBal += delta; if (m.timestamp < start) startBal += delta; if (m.timestamp < mStart) mStartBal += delta;
+    curBal += delta;
+    if (m.timestamp < start) startBal += delta;
+    if (m.timestamp < mStart) mStartBal += delta;
     if (m.timestamp >= start) {
-      if (m.type === "income") { pInc += amt; periodIncMovs.push(m); if (!maxIncMov || amt > Number(maxIncMov.amount)) maxIncMov = m; }
-      else { pExp += amt; periodExpMovs.push(m); if (!maxExpMov || amt > Number(maxExpMov.amount)) maxExpMov = m; }
-      movPts.push({ ts: m.timestamp, val: Number(curBal.toFixed(2)), id: m.id });
+      const dk = dayKey(m.timestamp);
+      dailyDelta[dk] = (dailyDelta[dk] || 0) + delta;
+      if (!dailyInfoMap[dk]) dailyInfoMap[dk] = { inc: 0, exp: 0, count: 0, projLabels: [] };
+      dailyInfoMap[dk].count++;
+      if (m.type === "income") { pInc += amt; dailyInfoMap[dk].inc += amt; periodIncMovs.push(m); if (!maxIncMov || amt > Number(maxIncMov.amount)) maxIncMov = m; }
+      else { pExp += amt; dailyInfoMap[dk].exp += amt; periodExpMovs.push(m); if (!maxExpMov || amt > Number(maxExpMov.amount)) maxExpMov = m; }
     } else if (m.timestamp >= prevStart && m.timestamp <= prevEnd && m.type === "expense") prevExp += amt;
   });
 
-  // Rellenar anclas diarias para que todos los días (Dom, Lun, Ayer, Hoy...) existan en el eje
-  const allRaw = [{ ts: start, val: Number(startBal.toFixed(2)) }, ...movPts];
-  const dayHasPt = new Set(allRaw.map(p => dayKey(p.ts)));
-  let runBal = startBal, mIdx = 0;
-  const curDay = new Date(start);
-  while (curDay.getTime() <= Date.now()) {
-    const dk = dayKey(curDay.getTime()), endDayMs = new Date(curDay.getFullYear(), curDay.getMonth(), curDay.getDate(), 12, 0, 0).getTime();
-    while (mIdx < movPts.length && movPts[mIdx].ts <= endDayMs) { runBal = movPts[mIdx].val; mIdx++; }
-    if (!dayHasPt.has(dk) && endDayMs <= Date.now()) allRaw.push({ ts: endDayMs, val: Number(runBal.toFixed(2)) });
-    curDay.setDate(curDay.getDate() + 1);
+  // 1 punto exacto por día calendario desde start hasta Hoy
+  const eqPts = [];
+  let run = startBal;
+  const curD = new Date(start), endToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59).getTime();
+  while (curD.getTime() <= endToday) {
+    const dk = dayKey(curD.getTime());
+    run += (dailyDelta[dk] || 0);
+    eqPts.push({ time: dk, value: Number(run.toFixed(2)) });
+    curD.setDate(curD.getDate() + 1);
   }
-  allRaw.push({ ts: Date.now(), val: Number(curBal.toFixed(2)) });
-  allRaw.sort((a, b) => a.ts - b.ts);
-
-  let prevT = 0, maxExpT = 0, maxIncT = 0;
-  const eqPts = allRaw.map(p => {
-    let t = Math.floor(p.ts / 1000); if (t <= prevT) t = prevT + 1; prevT = t;
-    if (maxIncMov && p.id === maxIncMov.id) maxIncT = t;
-    if (maxExpMov && p.id === maxExpMov.id) maxExpT = t;
-    return { time: t, value: p.val };
-  });
+  if (!eqPts.length) eqPts.push({ time: dayKey(Date.now()), value: Number(curBal.toFixed(2)) });
 
   lastEqPts = eqPts; lastMarkers = [];
-  if (maxIncMov && maxIncT) lastMarkers.push({ time: maxIncT, position: "aboveBar", color: "#00e676", shape: "arrowUp", text: `+${fmtS(maxIncMov.amount)}` });
-  if (maxExpMov && maxExpT) lastMarkers.push({ time: maxExpT, position: "belowBar", color: "#f23645", shape: "arrowDown", text: `-${fmtS(maxExpMov.amount)}` });
-  lastMarkers.sort((a, b) => a.time - b.time);
+  if (maxIncMov) lastMarkers.push({ time: dayKey(maxIncMov.timestamp), position: "aboveBar", color: "#00e676", shape: "arrowUp", text: `+${fmtS(maxIncMov.amount)}` });
+  if (maxExpMov) lastMarkers.push({ time: dayKey(maxExpMov.timestamp), position: "belowBar", color: "#f23645", shape: "arrowDown", text: `-${fmtS(maxExpMov.amount)}` });
+  lastMarkers.sort((a, b) => a.time.localeCompare(b.time));
 
   const net = pInc - pExp, capDiff = curBal - startBal, capPct = Math.abs(startBal) > 0 ? (capDiff / Math.abs(startBal)) * 100 : 0;
   $("kpi-balance").textContent = fmtS(curBal); $("kpi-balance").style.color = curBal < 0 ? "var(--red)" : "var(--text)";
@@ -257,12 +271,8 @@ export function renderChartsTab(state) {
     const diff = curBal - currentHorizon, realMargin = freeReal - currentHorizon, isRec = currentHorizon > mStartBal;
     if (diff > 0) {
       $("sl-subtext").innerHTML = `Horizonte: <strong style="color:#fff;">${fmtS(currentHorizon)}</strong> · Colchón hoy: <strong style="color:var(--green-bright);">+${fmtS(diff)}</strong>`;
-      if (pendBills > 0 && realMargin <= 0) {
-        $("sl-daily-left").innerHTML = `<span style="color:var(--amber);">⚠️ Al descontar ${fmtS(pendBills)} de pagos prog. quedarían ${fmtS(Math.abs(realMargin))} debajo.</span>`;
-      } else {
-        const useM = pendBills > 0 ? realMargin : diff;
-        $("sl-daily-left").innerHTML = `✅ Disponible${pendBills>0?" (sin pagos prog.)":""}: <strong>${fmtS(useM)}</strong> (${fmtS(useM / daysLeft)}/día)`;
-      }
+      if (pendBills > 0 && realMargin <= 0) $("sl-daily-left").innerHTML = `<span style="color:var(--amber);">⚠️ Descontando ${fmtS(pendBills)} de pagos prog. quedarían ${fmtS(Math.abs(realMargin))} debajo.</span>`;
+      else { const um = pendBills > 0 ? realMargin : diff; $("sl-daily-left").innerHTML = `✅ Disponible${pendBills>0?" (sin pagos prog.)":""}: <strong>${fmtS(um)}</strong> (${fmtS(um / daysLeft)}/día)`; }
       const pct = mStartBal > currentHorizon ? Math.min(100, Math.max(0, ((mStartBal - curBal) / Math.max(1, mStartBal - currentHorizon)) * 100)) : 0;
       fill.style.width = `${pct}%`; fill.style.background = pct >= 80 ? "var(--amber)" : "var(--green)"; $("main-chart-card").style.borderColor = "var(--border)";
     } else {
@@ -281,11 +291,16 @@ export function renderChartsTab(state) {
   }
 
   $("btn-toggle-proj").classList.toggle("active", state.showProjection);
-  const projData = computeMonthProjection(state, curBal, eqPts[eqPts.length - 1].time);
-  const { projPts, projectedEndBal, autoItems } = projData;
-  const hasAnyProj = autoItems.length > 0 || (state.simulated || []).length > 0;
+  const projData = computeMonthProjection(state, curBal);
+  const { projPts, projectedEndBal, autoItems, projLblMap } = projData;
+  Object.entries(projLblMap).forEach(([dk, lbls]) => {
+    if (!dailyInfoMap[dk]) dailyInfoMap[dk] = { inc: 0, exp: 0, count: 0, projLabels: [] };
+    dailyInfoMap[dk].projLabels = lbls;
+  });
 
-  if (state.showProjection && hasAnyProj) {
+  const hasAnyProj = autoItems.length > 0 || (state.simulated || []).length > 0;
+  const showProjActive = state.showProjection && hasAnyProj;
+  if (showProjActive) {
     lastProjPts = projPts;
     const pVals = projPts.map(p => p.value); projBounds = { min: Math.min(...pVals), max: Math.max(...pVals) };
     const slMsg = currentHorizon !== null ? (projectedEndBal >= currentHorizon ? `<span style="color:var(--green-bright);">+${fmtS(projectedEndBal - currentHorizon)} vs SL</span>` : `<span style="color:var(--red);">${fmtS(projectedEndBal - currentHorizon)} bajo SL</span>`) : "";
@@ -300,13 +315,13 @@ export function renderChartsTab(state) {
     mainSeries.setData(eqPts); mainSeries.setMarkers(lastMarkers);
     if (projSeries) projSeries.setData(lastProjPts);
     applyPipGrid(mainChart, mainSeries, mainPL, eqPts, state.pipStep);
-    applyZoom(mainChart, state.zoomMode || "all");
+    applyChartRange(mainChart, state.chartTf, start, showProjActive);
   }
 
   lastTrendSeries = [];
   if (trendChart && $("tv-trend-chart").clientWidth && typeof LightweightCharts !== "undefined") {
     $("tv-trend-chart").innerHTML = "";
-    trendChart = LightweightCharts.createChart($("tv-trend-chart"), baseOpts($("tv-trend-chart").clientWidth, 190, false, false));
+    trendChart = LightweightCharts.createChart($("tv-trend-chart"), baseOpts($("tv-trend-chart").clientWidth, 190, false));
     const items = state.trendMode === "groups"
       ? ["diario", "principal", "secundario"].map(k => ({ id: k, name: MACRO_GROUPS[k].name, color: MACRO_GROUPS[k].color }))
       : state.categories.filter(c => c.type === "expense").map(c => ({ id: c.id, name: `${c.emoji} ${c.name}`, color: c.color }));
@@ -326,10 +341,7 @@ export function renderChartsTab(state) {
     items.filter(i => state.activeTrendFilters.has(i.id)).forEach(item => {
       const s = trendChart.addLineSeries({ color: item.color, lineWidth: 2, title: item.name, lastValueVisible: true, priceLineVisible: false });
       let run = 0, dt = {};
-      periodExpMovs.forEach(m => {
-        const c = state.categories.find(x => x.id === m.catId);
-        if (state.trendMode === "groups" ? (c && c.group === item.id) : (m.catId === item.id)) dt[dayKey(m.timestamp)] = (dt[dayKey(m.timestamp)] || 0) + Number(m.amount);
-      });
+      periodExpMovs.forEach(m => { const c = state.categories.find(x => x.id === m.catId); if (state.trendMode === "groups" ? (c && c.group === item.id) : (m.catId === item.id)) dt[dayKey(m.timestamp)] = (dt[dayKey(m.timestamp)] || 0) + Number(m.amount); });
       const pts = days.map(d => { run += (dt[d] || 0); return { time: d, value: Number(run.toFixed(2)) }; });
       s.setData(pts); lastTrendSeries.push({ name: item.name, color: item.color, data: pts });
     });
@@ -344,7 +356,7 @@ export function openFullscreenChart(mode, state) {
   $("fs-date-lbl").textContent = "Desliza sobre la línea"; $("fs-val-lbl").textContent = "--";
   const box = $("fs-chart-box"); box.innerHTML = "";
   requestAnimationFrame(() => {
-    fsChart = LightweightCharts.createChart(box, baseOpts(box.clientWidth, box.clientHeight || 400, mode === "main", true));
+    fsChart = LightweightCharts.createChart(box, baseOpts(box.clientWidth, box.clientHeight || 400, true));
     let mainS = null, projS = null;
     if (mode === "main") {
       mainS = fsChart.addAreaSeries({
@@ -367,16 +379,15 @@ export function openFullscreenChart(mode, state) {
         $("fs-date-lbl").textContent = p.time ? formatCrosshairLabel(p.time) : "Desliza sobre la línea";
         $("fs-val-lbl").textContent = v ? fmtS(v.value) : "--";
       });
-      applyZoom(fsChart, state.zoomMode || "all");
+      applyChartRange(fsChart, state.chartTf, getPeriodRanges("month", 0).start, lastProjPts.length > 0);
     } else {
       lastTrendSeries.forEach(item => fsChart.addLineSeries({ color: item.color, lineWidth: 2, title: item.name, lastValueVisible: true }).setData(item.data));
       fsChart.timeScale().fitContent();
     }
     document.querySelectorAll("[data-fsz]").forEach(b => {
-      b.classList.toggle("active", b.dataset.fsz === (state.zoomMode || "all"));
       b.onclick = () => {
         document.querySelectorAll("[data-fsz]").forEach(x => x.classList.toggle("active", x.dataset.fsz === b.dataset.fsz));
-        applyZoom(fsChart, b.dataset.fsz);
+        applyChartRange(fsChart, b.dataset.fsz, getPeriodRanges("month", 0).start, lastProjPts.length > 0);
       };
     });
   });
