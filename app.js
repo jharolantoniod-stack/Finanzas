@@ -29,12 +29,12 @@ const $ = id => document.getElementById(id);
 const toast = msg => { const e = $("toast"); e.textContent = msg; e.classList.remove("hidden"); clearTimeout(window._tt); window._tt = setTimeout(() => e.classList.add("hidden"), 3500); };
 const normEmail = v => v.includes("@") ? v.trim().toLowerCase() : `${v.trim().toLowerCase().replace(/\s+/g, "")}@pareja.app`;
 
-let app, auth, db;
+let app, auth, db, capSign = 1;
 const state = {
   user: null, usersMap: {}, timeframe: "month", periodOffset: 0, recTimeframe: "month", recOffset: 0,
   pipStep: "auto", trendMode: "groups", distMode: "cats", donutMode: "exp",
   activeTrendFilters: new Set(["diario", "principal", "secundario"]),
-  initialCapital: 2500, stopLossLimit: 1800, quickAmounts: [2.5, 10, 20, 50],
+  initialCapital: 0, stopLossLimit: null, quickAmounts: [2.5, 10, 20, 50],
   categories: [...DEFAULT_CATS], movements: [], scheduled: []
 };
 
@@ -113,7 +113,7 @@ async function startCloud(fbUser) {
     if (s.exists()) {
       const d = s.data();
       if (d.initialCapital !== undefined) state.initialCapital = Number(d.initialCapital);
-      if (d.stopLossLimit !== undefined) state.stopLossLimit = Number(d.stopLossLimit);
+      if (d.stopLossLimit !== undefined) state.stopLossLimit = d.stopLossLimit === null ? null : Number(d.stopLossLimit);
       if (Array.isArray(d.quickAmounts) && d.quickAmounts.length === 4) state.quickAmounts = d.quickAmounts.map(Number);
       if (Array.isArray(d.categories) && d.categories.length) state.categories = d.categories;
     } else setDoc(doc(db, "portfolios", PID, "meta", "config"), { initialCapital: state.initialCapital, stopLossLimit: state.stopLossLimit, quickAmounts: state.quickAmounts, categories: state.categories });
@@ -131,27 +131,20 @@ function startDemo(name = "Esposo") {
   if (saved) Object.assign(state, saved);
   else {
     const now = Date.now(), day = 86400000, d2 = new Date(now + 2 * day), p = n => String(n).padStart(2, "0");
+    state.initialCapital = -5000; state.stopLossLimit = -5500;
     state.usersMap = { u1: { uid: "u1", name: "Él", color: "#38bdf8" }, u2: { uid: "u2", name: "Ella", color: "#ec4899" } };
     state.movements = [
-      { id: "m1", type: "income", amount: 3200, catId: "sueldo", desc: "Sueldo", timestamp: now - 10*day, userId: "u1", userName: "Él", userColor: "#38bdf8" },
-      { id: "m2", type: "expense", amount: 650, catId: "hogar", desc: "Departamento", timestamp: now - 9*day, userId: "u1", userName: "Él", userColor: "#38bdf8" },
-      { id: "m3", type: "expense", amount: 38.5, catId: "comida", desc: "Almuerzo", timestamp: now - 2*day, userId: "u2", userName: "Ella", userColor: "#ec4899" }
+      { id: "m1", type: "expense", amount: 120, catId: "servicios", desc: "Luz", timestamp: now - 3*day, userId: "u1", userName: "Él", userColor: "#38bdf8" },
+      { id: "m2", type: "expense", amount: 35, catId: "comida", desc: "Menú", timestamp: now - day, userId: "u2", userName: "Ella", userColor: "#ec4899" }
     ];
-    state.scheduled = [{ id: "s1", kind: "pay", title: "Internet Fibra", amount: 89, dueDate: `${d2.getFullYear()}-${p(d2.getMonth()+1)}-${p(d2.getDate())}`, catId: "servicios", freq: "monthly", active: true }];
+    state.scheduled = [{ id: "s1", kind: "event", title: "Cumpleaños mamá", amount: 0, dueDate: `${d2.getFullYear()}-${p(d2.getMonth()+1)}-${p(d2.getDate())}`, catId: "otros", freq: "yearly", active: true }];
     saveDemo();
   }
   state.user = state.usersMap.u1 || { uid: "u1", name, color: "#38bdf8" };
   $("active-user-name").textContent = state.user.name; showApp();
 }
 
-function renderAll() {
-  if (!state.user) return;
-  renderScheduledUI(state, ctxObj);
-  renderChartsTab(state);
-  renderDonutTab(state, openCategoryLedger);
-  renderRecords();
-  renderSettings();
-}
+function renderAll() { if (!state.user) return; renderScheduledUI(state, ctxObj); renderChartsTab(state); renderDonutTab(state, openCategoryLedger); renderRecords(); renderSettings(); }
 
 function getFilteredRecords() {
   const { start, end } = getPeriodRanges(state.recTimeframe, state.recOffset);
@@ -188,8 +181,15 @@ function renderRecords() {
   });
 }
 
+function updateCapSignUI() {
+  const b = $("btn-cap-sign");
+  if (capSign < 0) { b.textContent = "- Deuda"; b.style.cssText = "min-width:86px;padding:10px 8px;background:rgba(242,54,69,0.18);border-color:var(--red);color:var(--red);"; }
+  else { b.textContent = "+ A favor"; b.style.cssText = "min-width:86px;padding:10px 8px;background:rgba(8,153,129,0.18);border-color:var(--green);color:var(--green-bright);"; }
+}
+
 function renderSettings() {
-  $("input-init-capital").value = state.initialCapital;
+  capSign = state.initialCapital < 0 ? -1 : 1; updateCapSignUI();
+  $("input-init-capital").value = Math.abs(state.initialCapital);
   (state.quickAmounts || [2.5, 10, 20, 50]).forEach((v, i) => { if ($(`qa-${i}`)) $(`qa-${i}`).value = v; });
   const cw = $("settings-cat-list"); cw.innerHTML = "";
   state.categories.forEach(c => {
@@ -249,6 +249,7 @@ $("dist-mode-cats").onclick = () => { state.distMode = "cats"; $("dist-mode-cats
 $("dist-mode-groups").onclick = () => { state.distMode = "groups"; $("dist-mode-groups").classList.add("active"); $("dist-mode-cats").classList.remove("active"); renderDonutTab(state, openCategoryLedger); };
 
 ["filter-cat","filter-user","filter-search"].forEach(id => $(id).addEventListener("input", renderRecords));
-$("btn-save-capital").onclick = async () => { state.initialCapital = Number($("input-init-capital").value || 0); await saveConfig(); toast("🏦 Guardado"); };
+$("btn-cap-sign").onclick = () => { capSign = -capSign; updateCapSignUI(); };
+$("btn-save-capital").onclick = async () => { state.initialCapital = capSign * Math.abs(Number($("input-init-capital").value || 0)); await saveConfig(); toast("🏦 Capital guardado"); };
 $("btn-save-qa").onclick = async () => { state.quickAmounts = [0,1,2,3].map(i => Number($(`qa-${i}`).value || 0) || 1); await saveConfig(); toast("⚡ Guardado"); };
 $("btn-logout").onclick = async () => { localStorage.removeItem("fv_login_ts"); localStorage.removeItem("fv_demo_active"); if (!IS_DEMO && auth) await signOut(auth); showLogin(); };
