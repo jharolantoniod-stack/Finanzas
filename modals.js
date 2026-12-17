@@ -29,7 +29,6 @@ export function initModals(appCtx) {
   };
   $("btn-delete-tx").onclick = async () => { if (editingId) { await ctx.deleteTx(editingId); $("modal-tx").classList.add("hidden"); } };
 
-  // Simulador / Proyección
   const setSimType = t => {
     simType = t;
     $("sim-type-exp").style.cssText = t === "expense" ? "background:var(--red);color:#fff;" : "";
@@ -39,14 +38,12 @@ export function initModals(appCtx) {
   $("sim-type-inc").onclick = () => setSimType("income");
   $("btn-sim-date").onclick = () => openCalendar(simDateStr, ds => { simDateStr = ds; $("btn-sim-date").textContent = `📅 ${ds.split("-").reverse().join("/")}`; });
   $("btn-open-sim").onclick = () => {
-    simDateStr = dayKey(Date.now());
-    $("btn-sim-date").textContent = "📅 Hoy";
+    simDateStr = dayKey(Date.now()); $("btn-sim-date").textContent = "📅 Hoy";
     $("sim-include-sched").checked = ctx.state.includeSchedInProj !== false;
-    setSimType("expense"); renderSimModal();
-    $("modal-sim").classList.remove("hidden");
+    setSimType("expense"); renderSimModal(); $("modal-sim").classList.remove("hidden");
   };
   $("btn-close-sim").onclick = () => $("modal-sim").classList.add("hidden");
-  $("sim-include-sched").onchange = () => { ctx.state.includeSchedInProj = $("sim-include-sched").checked; ctx.refreshCharts(); renderSimModal(); };
+  $("sim-include-sched").onchange = () => { ctx.state.includeSchedInProj = $("sim-include-sched").checked; ctx.refreshCharts(); renderSimModal(); renderProjectionPanel($("rec-proj-summary"), $("rec-proj-list")); };
   $("btn-add-sim").onclick = async () => {
     const title = $("sim-title").value.trim(), amount = Math.max(0, Number($("sim-amount").value || 0));
     if (!title || amount <= 0) return ctx.toast("Escribe concepto y monto");
@@ -56,7 +53,6 @@ export function initModals(appCtx) {
   };
   $("btn-clear-sim").onclick = async () => { await ctx.clearSim(); renderSimModal(); };
 
-  // Stop Loss
   const setSlDir = d => {
     slDir = d;
     $("sl-dir-down").style.cssText = d < 0 ? "background:var(--red);color:#fff;" : "";
@@ -114,14 +110,14 @@ export function initModals(appCtx) {
   };
 }
 
-export function renderSimModal() {
-  if (!ctx || $("modal-sim").classList.contains("hidden")) return;
+export function renderProjectionPanel(sumEl, listEl) {
+  if (!ctx || !sumEl || !listEl) return;
   const { curBal } = getMonthCloseAndBalance(ctx.state);
   const { projectedEndBal, autoItems, autoTotal, simNet } = computeMonthProjection(ctx.state, curBal, Math.floor(Date.now() / 1000));
   const h = ctx.state.stopLossLimit !== null && ctx.state.stopLossLimit !== undefined ? Number(ctx.state.stopLossLimit) : null;
   const slDiff = h !== null ? projectedEndBal - h : null;
 
-  $("sim-modal-summary").innerHTML = `
+  sumEl.innerHTML = `
     <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>Saldo real hoy:</span><strong class="tabular">${fmtS(curBal)}</strong></div>
     <div style="display:flex;justify-content:space-between;margin-bottom:4px;color:var(--muted);"><span>Pagos prog. (${autoItems.length}):</span><span class="tabular">-${fmtS(autoTotal)}</span></div>
     <div style="display:flex;justify-content:space-between;margin-bottom:6px;color:var(--muted);"><span>Simulados (${(ctx.state.simulated||[]).length}):</span><span class="tabular">${simNet>=0?"+":""}${fmtS(simNet)}</span></div>
@@ -132,19 +128,37 @@ export function renderSimModal() {
     ${slDiff !== null ? `<div style="text-align:right;font-size:11px;margin-top:2px;color:${slDiff>=0?"var(--green-bright)":"var(--red)"};">${slDiff>=0?`✅ ${fmtS(slDiff)} arriba de tu Stop Loss`:`🚨 ${fmtS(Math.abs(slDiff))} debajo de tu Stop Loss`}</div>` : ""}
   `;
 
-  const box = $("sim-list"); box.innerHTML = "";
-  (ctx.state.simulated || []).forEach(s => {
-    const r = document.createElement("div"); r.className = "tx-item"; r.style.borderColor = "rgba(245,158,11,0.45)";
-    r.innerHTML = `<div><div style="font-size:13px;font-weight:700;">🔮 ${s.title}</div><div style="font-size:11px;color:var(--muted);">${(s.date||"").split("-").reverse().join("/")} · ${s.userName||"Pareja"}</div></div><div style="display:flex;align-items:center;gap:8px;"><span class="tabular" style="font-weight:800;color:${s.type==="income"?"var(--green-bright)":"var(--red)"};">${s.type==="income"?"+":"-"}${fmtS(s.amount)}</span><button class="btn btn-ghost btn-sm" style="color:var(--red);">✕</button></div>`;
-    r.querySelector("button").onclick = () => ctx.deleteSim(s.id);
-    box.appendChild(r);
+  // Lista combinada cronológica con saldo proyectado paso a paso
+  const combined = [
+    ...autoItems.map(a => ({ id: a.id, title: a.title, amount: Number(a.amount), type: "expense", date: a.dueDate, isAuto: true })),
+    ...(ctx.state.simulated || []).map(s => ({ id: s.id, title: s.title, amount: Number(s.amount), type: s.type, date: s.date || dayKey(Date.now()), isAuto: false, userName: s.userName }))
+  ].sort((a, b) => a.date.localeCompare(b.date));
+
+  listEl.innerHTML = "";
+  let runningBal = curBal;
+  combined.forEach(item => {
+    runningBal += item.type === "income" ? item.amount : -item.amount;
+    const r = document.createElement("div"); r.className = "tx-item";
+    r.style.borderColor = item.isAuto ? "rgba(56,189,248,0.28)" : "rgba(245,158,11,0.45)";
+    r.innerHTML = `
+      <div style="min-width:0;flex:1;">
+        <div style="font-size:13px;font-weight:700;">${item.isAuto ? "📅" : "🔮"} ${item.title}</div>
+        <div style="font-size:11px;color:var(--muted);">${item.date.split("-").reverse().join("/")} · ${item.isAuto ? "Pago programado" : `Simulado (${item.userName||"Pareja"})`}</div>
+        <div style="font-size:11px;color:var(--cyan);margin-top:2px;" class="tabular">Saldo proyectado: <strong>${fmtS(runningBal)}</strong></div>
+      </div>
+      <div style="display:flex;align-items:center;gap:7px;">
+        <span class="tabular" style="font-weight:800;color:${item.type==="income"?"var(--green-bright)":"var(--red)"};">${item.type==="income"?"+":"-"}${fmtS(item.amount)}</span>
+        ${item.isAuto ? "" : `<button class="btn btn-ghost btn-sm" style="color:var(--red);">✕</button>`}
+      </div>`;
+    if (!item.isAuto) r.querySelector("button").onclick = () => ctx.deleteSim(item.id);
+    listEl.appendChild(r);
   });
-  autoItems.forEach(a => {
-    const r = document.createElement("div"); r.className = "tx-item"; r.style.opacity = "0.78";
-    r.innerHTML = `<div><div style="font-size:12.5px;font-weight:700;">📅 ${a.title}</div><div style="font-size:10.5px;color:var(--muted);">Auto-extraído · ${a.dueDate.split("-").reverse().join("/")}</div></div><span class="tabular" style="font-weight:700;color:var(--red);">-${fmtS(a.amount)}</span>`;
-    box.appendChild(r);
-  });
-  if (!box.innerHTML) box.innerHTML = `<div style="text-align:center;color:var(--muted);font-size:12px;padding:12px;">Sin pagos ni gastos simulados este mes</div>`;
+  if (!combined.length) listEl.innerHTML = `<div style="text-align:center;color:var(--muted);font-size:12px;padding:14px;">Sin pagos ni gastos simulados este mes</div>`;
+}
+
+export function renderSimModal() {
+  if (!ctx || $("modal-sim").classList.contains("hidden")) return;
+  renderProjectionPanel($("sim-modal-summary"), $("sim-list"));
 }
 
 function updateDateBtn() { $("btn-pick-date").textContent = txDateStr === dayKey(Date.now()) ? "📅 Hoy" : `📅 ${txDateStr.split("-").reverse().join("/")}`; }
