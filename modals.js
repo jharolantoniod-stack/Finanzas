@@ -1,9 +1,9 @@
-import { MACRO_GROUPS, fmtS, fmtDate, fmtTime, getPeriodRanges } from './charts.js';
+import { MACRO_GROUPS, fmtS, fmtDate, fmtTime, dayKey, getPeriodRanges } from './charts.js';
+import { openCalendar } from './calendar.js';
 
 const $ = id => document.getElementById(id);
-const toLocalISO = ms => { const d = new Date(ms), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
 
-let ctx, editingId = null, editingCatId = null, txType = "expense", selectedCatId = "comida";
+let ctx, editingId = null, editingCatId = null, txType = "expense", selectedCatId = "comida", txDateStr = "";
 
 export function initModals(appCtx) {
   ctx = appCtx;
@@ -11,13 +11,18 @@ export function initModals(appCtx) {
   $("type-income").onclick = () => setTxType("income");
   $("btn-open-add").onclick = () => openTxModal(null);
   $("btn-close-tx").onclick = () => $("modal-tx").classList.add("hidden");
+  $("btn-pick-date").onclick = () => openCalendar(txDateStr, ds => { txDateStr = ds; updateDateBtn(); });
 
   $("btn-save-tx").onclick = async () => {
     const amount = Math.max(0, Number($("direct-amount").value || 0));
     if (amount <= 0) return ctx.toast("Ingresa un monto mayor a 0");
-    await ctx.saveTx({ type: txType, amount, catId: selectedCatId, desc: $("tx-desc").value.trim(), timestamp: new Date($("tx-datetime").value).getTime() || Date.now(), userId: ctx.state.user.uid, userName: ctx.state.user.name, userColor: ctx.state.user.color || "#38bdf8" }, editingId);
+    const [y, m, d] = txDateStr.split("-").map(Number);
+    const [hh, mm] = ($("tx-time").value || "12:00").split(":").map(Number);
+    const ts = new Date(y, m - 1, d, hh || 0, mm || 0).getTime();
+    await ctx.saveTx({ type: txType, amount, catId: selectedCatId, desc: $("tx-desc").value.trim(), timestamp: ts, userId: ctx.state.user.uid, userName: ctx.state.user.name, userColor: ctx.state.user.color || "#38bdf8" }, editingId);
     $("modal-tx").classList.add("hidden");
   };
+
   $("btn-repeat-tx").onclick = async () => {
     const amount = Math.max(0, Number($("direct-amount").value || 0));
     if (amount <= 0) return;
@@ -31,13 +36,16 @@ export function initModals(appCtx) {
   $("btn-close-sl").onclick = () => $("modal-sl").classList.add("hidden");
   $("btn-save-sl").onclick = async () => {
     ctx.state.stopLossLimit = Math.max(0, Number($("sl-direct-limit").value || 0));
-    await ctx.saveConfig(); $("modal-sl").classList.add("hidden"); ctx.toast("🛑 Límite fijado");
+    await ctx.saveConfig(); $("modal-sl").classList.add("hidden"); ctx.toast("🛑 Stop Loss fijado");
   };
 
   $("btn-close-ledger").onclick = () => $("modal-cat-ledger").classList.add("hidden");
   $("btn-close-excel").onclick = () => $("modal-excel").classList.add("hidden");
-  $("btn-export-all-text").onclick = () => { const { start, end } = getPeriodRanges(ctx.state.timeframe, ctx.state.periodOffset); showExcel(buildExcel(ctx.state.movements.filter(m => m.timestamp >= start && m.timestamp <= end))); };
-  $("btn-export-settings-excel").onclick = () => showExcel(buildExcel(ctx.state.movements));
+  $("btn-export-all-text").onclick = () => {
+    const { start, end } = getPeriodRanges(ctx.state.recTimeframe, ctx.state.recOffset);
+    showExcel(buildExcel(ctx.state.movements.filter(m => m.timestamp >= start && m.timestamp <= end)), "📋 Texto para Excel");
+  };
+  $("btn-export-settings-excel").onclick = () => showExcel(buildExcel(ctx.state.movements), "📋 Todo el año (Excel)");
   $("btn-copy-textarea").onclick = async () => {
     try { await navigator.clipboard.writeText($("excel-textarea").value); ctx.toast("📋 ¡Copiado!"); }
     catch { $("excel-textarea").select(); document.execCommand("copy"); ctx.toast("📋 Copiado"); }
@@ -48,7 +56,7 @@ export function initModals(appCtx) {
   $("btn-del-cat").onclick = async () => {
     if (!editingCatId || ctx.state.categories.length <= 2) return ctx.toast("Deja al menos 2 categorías");
     ctx.state.categories = ctx.state.categories.filter(x => x.id !== editingCatId);
-    await ctx.saveConfig(); $("modal-new-cat").classList.add("hidden"); ctx.toast("🗑️ Categoría eliminada");
+    await ctx.saveConfig(); $("modal-new-cat").classList.add("hidden"); ctx.toast("🗑️ Eliminada");
   };
   $("btn-save-new-cat").onclick = async () => {
     const emoji = $("nc-emoji").value.trim() || "🏷️", name = $("nc-name").value.trim(), group = $("nc-group").value, color = $("nc-color").value;
@@ -56,9 +64,7 @@ export function initModals(appCtx) {
     if (editingCatId) {
       const idx = ctx.state.categories.findIndex(x => x.id === editingCatId);
       if (idx >= 0) ctx.state.categories[idx] = { ...ctx.state.categories[idx], emoji, name, group, type: group === "ingreso" ? "income" : "expense", color };
-    } else {
-      ctx.state.categories.push({ id: "cat_" + Date.now(), emoji, name, group, type: group === "ingreso" ? "income" : "expense", color });
-    }
+    } else ctx.state.categories.push({ id: "cat_" + Date.now(), emoji, name, group, type: group === "ingreso" ? "income" : "expense", color });
     await ctx.saveConfig(); $("modal-new-cat").classList.add("hidden"); ctx.toast("✅ Categoría guardada");
   };
 
@@ -67,18 +73,19 @@ export function initModals(appCtx) {
   $("btn-save-member").onclick = async () => {
     const name = $("mem-name").value.trim(), userVal = $("mem-user").value.trim(), pass = $("mem-pass").value, color = $("mem-color").value;
     if (!name || !userVal || pass.length < 6) return ctx.toast("Completa todos los campos (clave 6+ caracteres)");
-    await ctx.addMember({ name, userVal, pass, color });
-    $("modal-member").classList.add("hidden");
+    await ctx.addMember({ name, userVal, pass, color }); $("modal-member").classList.add("hidden");
   };
+}
+
+function updateDateBtn() {
+  $("btn-pick-date").textContent = txDateStr === dayKey(Date.now()) ? "📅 Hoy" : `📅 ${txDateStr.split("-").reverse().join("/")}`;
 }
 
 function renderQuickAmounts() {
   const bar = $("quick-amt-bar"); bar.innerHTML = "";
   (ctx.state.quickAmounts || [2.5, 10, 20, 50]).forEach(val => {
     const b = document.createElement("button"); b.type = "button"; b.className = "quick-amt-pill tabular";
-    b.textContent = `S/ ${Number(val)}`;
-    b.onclick = () => { $("direct-amount").value = Number(val); };
-    bar.appendChild(b);
+    b.textContent = `S/ ${Number(val)}`; b.onclick = () => { $("direct-amount").value = Number(val); }; bar.appendChild(b);
   });
 }
 
@@ -99,14 +106,15 @@ function setTxType(t) {
 
 export function openTxModal(ex = null) {
   editingId = ex ? ex.id : null; txType = ex ? ex.type : "expense"; selectedCatId = ex ? ex.catId : "comida";
+  const ts = ex ? ex.timestamp : Date.now();
+  txDateStr = dayKey(ts);
   $("tx-modal-title").textContent = ex ? "Editar Registro" : "Anotar Movimiento";
-  $("btn-delete-tx").classList.toggle("hidden", !ex);
-  $("btn-repeat-tx").classList.toggle("hidden", !ex);
-  $("tx-desc").value = ex ? (ex.desc || "") : ""; $("tx-datetime").value = toLocalISO(ex ? ex.timestamp : Date.now());
+  $("btn-delete-tx").classList.toggle("hidden", !ex); $("btn-repeat-tx").classList.toggle("hidden", !ex);
+  $("tx-desc").value = ex ? (ex.desc || "") : ""; $("tx-time").value = fmtTime(ts);
   $("direct-amount").value = ex ? ex.amount : "";
-  renderQuickAmounts(); setTxType(txType);
+  updateDateBtn(); renderQuickAmounts(); setTxType(txType);
   $("modal-tx").classList.remove("hidden");
-  if (!ex) setTimeout(() => $("direct-amount").focus(), 120);
+  if (!ex) setTimeout(() => $("direct-amount").focus(), 100);
 }
 
 export function openCatModal(cat = null) {
@@ -114,8 +122,7 @@ export function openCatModal(cat = null) {
   $("nc-modal-title").textContent = cat ? "✏️ Editar Categoría" : "🏷️ Nueva Categoría";
   $("nc-emoji").value = cat ? cat.emoji : ""; $("nc-name").value = cat ? cat.name : "";
   $("nc-group").value = cat ? cat.group : "diario"; $("nc-color").value = cat ? cat.color : "#38bdf8";
-  $("btn-del-cat").classList.toggle("hidden", !cat);
-  $("modal-new-cat").classList.remove("hidden");
+  $("btn-del-cat").classList.toggle("hidden", !cat); $("modal-new-cat").classList.remove("hidden");
 }
 
 function buildExcel(movs) {
@@ -124,7 +131,7 @@ function buildExcel(movs) {
     return `${fmtDate(m.timestamp)}\t${fmtTime(m.timestamp)}\t${c.emoji} ${c.name}\t${MACRO_GROUPS[c.group]?.name||c.group}\t${m.type==="income"?"Ingreso":"Gasto"}\t${(m.desc||"-").replace(/\t|\n/g," ")}\t${Number(m.amount).toFixed(2)}\t${m.userName||"Pareja"}`;
   })].join("\n");
 }
-export function showExcel(txt) { $("excel-textarea").value = txt; $("modal-excel").classList.remove("hidden"); }
+export function showExcel(txt, title = "📋 Texto para Copiar") { $("excel-modal-title").textContent = title; $("excel-textarea").value = txt; $("modal-excel").classList.remove("hidden"); }
 
 export function openCategoryLedger(catId) {
   const c = ctx.state.categories.find(x => x.id === catId) || { emoji: "📦", name: "Otros" }, { start, end } = getPeriodRanges(ctx.state.timeframe, ctx.state.periodOffset);
@@ -136,5 +143,5 @@ export function openCategoryLedger(catId) {
     r.innerHTML = `<div><div style="font-size:13px;font-weight:700;">${m.desc||c.name}</div><div style="font-size:11px;color:var(--muted);">${fmtDate(m.timestamp)} ${fmtTime(m.timestamp)} · ${m.userName||"Pareja"}</div></div><div class="tabular" style="font-weight:800;color:${m.type==="income"?"var(--green-bright)":"var(--red)"};">${m.type==="income"?"+":"-"}${fmtS(m.amount)}</div>`;
     r.onclick = () => { $("modal-cat-ledger").classList.add("hidden"); openTxModal(m); }; w.appendChild(r);
   });
-  $("btn-copy-cat-excel").onclick = () => showExcel(buildExcel(list)); $("modal-cat-ledger").classList.remove("hidden");
+  $("btn-copy-cat-excel").onclick = () => showExcel(buildExcel(list), `📋 ${c.name} (Excel)`); $("modal-cat-ledger").classList.remove("hidden");
 }
