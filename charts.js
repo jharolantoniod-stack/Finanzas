@@ -91,6 +91,31 @@ export function computeMonthProjection(state, curBal) {
   return { projPts, projectedEndBal: bal, autoItems, autoTotal, simNet, projLblMap };
 }
 
+// 3 cajitas en orden: 1. Proyección + Prog. | 2. Con Programados | 3. Sin Programados
+export function renderStopLoss3Cards(el, state, curBal, horizon, mStartBal) {
+  if (!el) return;
+  if (horizon === null || horizon === undefined || isNaN(horizon)) { el.innerHTML = ""; return; }
+  const now = new Date(), daysLeft = Math.max(1, new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1);
+  const pendBills = getPendingMonthBills(state);
+  const simNet = (state.simulated || []).reduce((a, s) => a + (s.type === "income" ? Number(s.amount) : -Number(s.amount)), 0);
+
+  const items = [
+    { lbl: "🔮 Proy.+Prog.", val: curBal - pendBills + simNet },
+    { lbl: "📅 Con Prog.", val: curBal - pendBills },
+    { lbl: "💵 Sin Prog.", val: curBal }
+  ];
+
+  el.innerHTML = items.map(it => {
+    const margin = it.val - horizon, daily = margin / daysLeft;
+    let col = "var(--green-bright)", dayTxt = `${fmtS(daily)}/d`, subTxt = `+${fmtS(margin)} (${daysLeft}d)`;
+    if (margin <= 0) {
+      if (horizon > mStartBal) { col = "var(--amber)"; dayTxt = `Falta ${fmtS(Math.abs(daily))}/d`; subTxt = `Meta -${fmtS(Math.abs(margin))}`; }
+      else { col = "var(--red)"; dayTxt = `-${fmtS(Math.abs(daily))}/d`; subTxt = `Pasado ${fmtS(Math.abs(margin))}`; }
+    }
+    return `<div class="sl-mini"><div class="sl-mini-lbl">${it.lbl}</div><div class="sl-mini-day tabular" style="color:${col};">${dayTxt}</div><div class="sl-mini-sub tabular">${subTxt}</div></div>`;
+  }).join("");
+}
+
 const $ = id => document.getElementById(id);
 const dailyInfoMap = {};
 let mainChart, mainSeries, projSeries, trendChart, fsChart, mainPL = [], slLine = null;
@@ -178,30 +203,24 @@ export function renderChartsTab(state) {
 
   const hasH = state.stopLossLimit !== null && state.stopLossLimit !== undefined && !isNaN(state.stopLossLimit);
   currentHorizon = hasH ? Number(state.stopLossLimit) : null;
-  const daysLeft = Math.max(1, new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1), fill = $("sl-progress");
+  const fill = $("sl-progress");
 
-  if (!hasH) { $("sl-subtext").textContent = "Sin horizonte fijado (toca ⚙️ Fijar)"; $("sl-daily-left").textContent = ""; fill.style.width = "0%"; $("main-chart-card").style.borderColor = "var(--border)"; }
+  if (!hasH) { $("sl-subtext").textContent = "Sin horizonte fijado (toca ⚙️ Fijar)"; $("sl-daily-left").innerHTML = ""; fill.style.width = "0%"; $("main-chart-card").style.borderColor = "var(--border)"; }
   else {
-    const diff = curBal - currentHorizon, realMargin = freeReal - currentHorizon, isRec = currentHorizon > mStartBal;
+    const diff = curBal - currentHorizon, isRec = currentHorizon > mStartBal;
     if (diff > 0) {
       $("sl-subtext").innerHTML = `Horizonte: <strong style="color:#fff;">${fmtS(currentHorizon)}</strong> · Colchón hoy: <strong style="color:var(--green-bright);">+${fmtS(diff)}</strong>`;
-      if (pendBills > 0 && realMargin <= 0) $("sl-daily-left").innerHTML = `<span style="color:var(--amber);">⚠️ Descontando ${fmtS(pendBills)} de pagos prog. quedarían ${fmtS(Math.abs(realMargin))} debajo.</span>`;
-      else { const um = pendBills > 0 ? realMargin : diff; $("sl-daily-left").innerHTML = `✅ Disponible${pendBills>0?" (sin pagos prog.)":""}: <strong>${fmtS(um)}</strong> (${fmtS(um / daysLeft)}/día)`; }
       const pct = mStartBal > currentHorizon ? Math.min(100, Math.max(0, ((mStartBal - curBal) / Math.max(1, mStartBal - currentHorizon)) * 100)) : 0;
       fill.style.width = `${pct}%`; fill.style.background = pct >= 80 ? "var(--amber)" : "var(--green)"; $("main-chart-card").style.borderColor = "var(--border)";
+    } else if (isRec) {
+      const rp = Math.min(100, Math.max(0, ((curBal - mStartBal) / Math.max(1, currentHorizon - mStartBal)) * 100));
+      $("sl-subtext").innerHTML = `Meta horizonte: <strong style="color:#fff;">${fmtS(currentHorizon)}</strong> · Avance: ${rp.toFixed(0)}%`;
+      fill.style.width = `${rp}%`; fill.style.background = "var(--cyan)"; $("main-chart-card").style.borderColor = "var(--border)";
     } else {
-      const sh = Math.abs(diff), nd = sh / daysLeft;
-      if (isRec) {
-        const rp = Math.min(100, Math.max(0, ((curBal - mStartBal) / Math.max(1, currentHorizon - mStartBal)) * 100));
-        $("sl-subtext").innerHTML = `Meta horizonte: <strong style="color:#fff;">${fmtS(currentHorizon)}</strong> · Avance: ${rp.toFixed(0)}%`;
-        $("sl-daily-left").innerHTML = `<span style="color:var(--amber);">🎯 Faltan ingresos: <strong>+${fmtS(sh)}</strong> (${fmtS(nd)}/día en ${daysLeft}d)</span>`;
-        fill.style.width = `${rp}%`; fill.style.background = "var(--cyan)"; $("main-chart-card").style.borderColor = "var(--border)";
-      } else {
-        $("sl-subtext").innerHTML = `Horizonte: <strong style="color:#fff;">${fmtS(currentHorizon)}</strong> · Pasado por ${fmtS(sh)}`;
-        $("sl-daily-left").innerHTML = `<span style="color:var(--red);font-weight:700;">🚨 Tocaron/pasaron límite. Recuperar ${fmtS(nd)}/día</span>`;
-        fill.style.width = "100%"; fill.style.background = "var(--red)"; $("main-chart-card").style.borderColor = "var(--red)";
-      }
+      $("sl-subtext").innerHTML = `Horizonte: <strong style="color:#fff;">${fmtS(currentHorizon)}</strong> · Pasado por <strong style="color:var(--red);">${fmtS(Math.abs(diff))}</strong>`;
+      fill.style.width = "100%"; fill.style.background = "var(--red)"; $("main-chart-card").style.borderColor = "var(--red)";
     }
+    renderStopLoss3Cards($("sl-daily-left"), state, curBal, currentHorizon, mStartBal);
   }
 
   $("btn-toggle-proj").classList.toggle("active", state.showProjection);
