@@ -18,9 +18,9 @@
   <div class="login-card">
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
       <div class="brand-badge">S/</div>
-      <div><div style="font-weight:800;font-size:19px;">Finanzas de Pareja</div><div style="font-size:12px;color:var(--muted);">Control visual de gastos e ingresos</div></div>
+      <div><div style="font-weight:800;font-size:19px;">Finanzas de Pareja</div><div style="font-size:12px;color:var(--muted);">Control visual de gastos, ingresos y agenda</div></div>
     </div>
-    <p style="font-size:12px;color:var(--muted);margin:10px 0 16px;">Acceso privado compartido. Sesión abierta por 7 días.</p>
+    <p style="font-size:12px;color:var(--muted);margin:10px 0 16px;">Acceso privado compartido. Sesión abierta 7 días.</p>
     <div id="demo-banner" class="hidden" style="background:rgba(245,158,11,0.12);border:1px solid var(--amber);border-radius:10px;padding:10px;font-size:12px;margin-bottom:14px;">⚠️ <strong>Modo Demo Local</strong></div>
     <form id="login-form">
       <div style="margin-bottom:10px;"><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Usuario o Correo</label><input id="login-user" type="text" placeholder="Ej. esposo o tu@correo.com" required autocomplete="username" /></div>
@@ -38,7 +38,7 @@
       <div><div style="font-weight:800;font-size:13.5px;line-height:1.1;">Finanzas</div><div id="sync-status" style="font-size:9.5px;color:var(--green-bright);">● En línea</div></div>
     </div>
     <div style="display:flex;align-items:center;gap:6px;">
-      <button id="btn-top-sched" class="user-pill">📅 Pagos <span id="nav-sched-badge" class="badge-count hidden">0</span></button>
+      <button id="btn-top-sched" class="user-pill">📅 Agenda <span id="nav-sched-badge" class="badge-count hidden">0</span></button>
       <div id="active-user-pill" class="user-pill"><span class="dot" style="background:var(--cyan);"></span><span id="active-user-name">User</span></div>
     </div>
   </header>
@@ -68,9 +68,9 @@
       </div>
     </div>
 
-    <div class="card" style="padding:11px;">
+    <div class="card" id="main-chart-card" style="padding:11px;">
       <div class="chart-toolbar">
-        <div style="font-size:12px;font-weight:700;">📈 Línea de Capital (S/)</div>
+        <div style="font-size:12px;font-weight:700;">📈 Línea de Capital y Stop Loss</div>
         <div class="pip-group">
           <button class="pip-btn active" data-pip="auto">Auto</button>
           <button class="pip-btn" data-pip="10">10</button>
@@ -79,15 +79,18 @@
           <button class="pip-btn" id="btn-fs-main" style="color:var(--cyan);">⛶</button>
         </div>
       </div>
-      <div class="chart-legend-bar"><span>Sube con ingresos · Baja con gastos</span><span id="crosshair-val" class="tabular" style="color:var(--cyan);font-weight:700;">--</span></div>
-      <div id="tv-main-chart" class="chart-box" style="height:215px;"></div>
+      <div class="chart-legend-bar"><span>Curva de capital · Línea roja = Piso Stop Loss</span><span id="crosshair-val" class="tabular" style="color:var(--cyan);font-weight:700;">--</span></div>
+      <div id="tv-main-chart" class="chart-box" style="height:310px;"></div>
 
       <div class="sl-header">
-        <div><div style="font-size:11px;font-weight:700;color:var(--red);">🛑 Límite de Gasto (Stop Loss)</div><div id="sl-subtext" style="font-size:11px;color:var(--muted);margin-top:2px;">Fija tu tope mensual</div></div>
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:11px;font-weight:700;color:var(--red);">🛑 Límite de Gasto Mensual (Stop Loss)</div>
+          <div id="sl-subtext" style="font-size:11px;color:var(--muted);margin-top:2px;">Fija tu tope mensual</div>
+          <div id="sl-daily-left" style="font-size:11px;color:var(--cyan);margin-top:2px;"></div>
+        </div>
         <button id="btn-config-sl" class="btn btn-ghost btn-sm">⚙️ Fijar</button>
       </div>
       <div class="progress-track"><div id="sl-progress" class="progress-fill" style="width:0%;background:var(--green);"></div></div>
-      <div id="tv-sl-chart" class="chart-box" style="height:125px;margin-top:6px;"></div>
     </div>
 
     <div class="card" style="padding:11px;">
@@ -110,10 +113,8 @@
 
   <main id="tab-donuts" class="section hidden">
     <div class="seg-bar" style="margin-bottom:8px;">
-      <button class="seg-btn" data-tf="week">Semanal</button>
-      <button class="seg-btn active" data-tf="month">Mensual</button>
-      <button class="seg-btn" data-tf="quarter">Trimestral</button>
-      <button class="seg-btn" data-tf="year">Anual</button>
+      <button class="seg-btn" data-tf="week">Semanal</button><button class="seg-btn active" data-tf="month">Mensual</button>
+      <button class="seg-btn" data-tf="quarter">Trimestral</button><button class="seg-btn" data-tf="year">Anual</button>
     </div>
     <div class="period-nav"><button id="btn-prev-d">◀</button><span id="lbl-period-d" style="font-size:13px;font-weight:700;">Este Mes</span><button id="btn-next-d">▶</button></div>
 
@@ -138,21 +139,26 @@
 
   <main id="tab-records" class="section hidden">
     <div class="seg-bar" style="margin-bottom:8px;">
-      <button class="seg-btn active" id="rec-sub-daily">📋 Día a Día</button>
-      <button class="seg-btn" id="rec-sub-sched">📅 Pagos Programados</button>
+      <button class="seg-btn active" id="rec-sub-daily">📋 Movimientos</button>
+      <button class="seg-btn" id="rec-sub-sched">📅 Pagos y Eventos</button>
     </div>
 
     <div id="daily-view">
       <div class="seg-bar" style="margin-bottom:8px;">
-        <button class="seg-btn" data-tf="week">Semanal</button><button class="seg-btn active" data-tf="month">Mensual</button>
-        <button class="seg-btn" data-tf="quarter">Trimestral</button><button class="seg-btn" data-tf="year">Anual</button>
+        <button class="seg-btn" data-rtf="day">Por Día</button>
+        <button class="seg-btn" data-rtf="week">Por Semana</button>
+        <button class="seg-btn active" data-rtf="month">Mensual</button>
+        <button class="seg-btn" data-rtf="year">Anual</button>
       </div>
-      <div class="period-nav"><button id="btn-prev-r">◀</button><span id="lbl-period-r" style="font-size:13px;font-weight:700;">Este Mes</span><button id="btn-next-r">▶</button></div>
+      <div class="period-nav"><button id="btn-prev-r">◀</button><span id="lbl-period-r" style="font-size:13px;font-weight:700;cursor:pointer;">Este Mes</span><button id="btn-next-r">▶</button></div>
       <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;"><div style="font-size:14px;font-weight:800;">Movimientos</div><button id="btn-export-all-text" class="btn btn-green btn-sm">📋 Excel</button></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;gap:6px;">
+          <div style="font-size:14px;font-weight:800;">Resumen</div>
+          <div style="display:flex;gap:5px;"><button id="btn-wa-summary" class="btn btn-ghost btn-sm">💬 WhatsApp</button><button id="btn-export-all-text" class="btn btn-green btn-sm">📋 Excel</button></div>
+        </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;"><select id="filter-cat"><option value="all">Todas</option></select><select id="filter-user"><option value="all">Todos</option></select></div>
         <input id="filter-search" type="search" placeholder="🔍 Buscar descripción o monto..." style="margin-bottom:10px;" />
-        <div style="display:flex;justify-content:space-between;padding:7px 10px;background:#0b0e14;border-radius:8px;font-size:12px;margin-bottom:10px;">
+        <div style="display:flex;justify-content:space-between;padding:8px 10px;background:#0b0e14;border-radius:8px;font-size:12.5px;margin-bottom:10px;">
           <span>Ingresos: <strong id="rec-inc" style="color:var(--green-bright);" class="tabular">+S/ 0</strong></span>
           <span>Gastos: <strong id="rec-exp" style="color:var(--red);" class="tabular">-S/ 0</strong></span>
         </div>
@@ -163,10 +169,10 @@
     <div id="sched-view" class="hidden">
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-          <div style="font-size:14px;font-weight:800;">📅 Pagos Programados</div>
-          <button id="btn-new-sched" class="btn btn-primary btn-sm">+ Programar</button>
+          <div style="font-size:14px;font-weight:800;">📅 Pagos y Eventos (Agenda)</div>
+          <button id="btn-new-sched" class="btn btn-primary btn-sm">+ Agregar</button>
         </div>
-        <p style="font-size:11.5px;color:var(--muted);margin:0 0 10px;">Aviso automático desde 3 días antes. Si vence, queda en rojo hasta marcarlo pagado.</p>
+        <p style="font-size:11.5px;color:var(--muted);margin:0 0 10px;">Pagos: aviso ámbar/rojo. Eventos (cumpleaños, salidas): aviso verde 🟢 3 días antes.</p>
         <div id="sched-list"></div>
       </div>
     </div>
@@ -197,6 +203,9 @@
       <button id="btn-export-settings-excel" class="btn btn-ghost">📋 Copiar todo el año a Excel</button>
       <button id="btn-logout" class="btn btn-red">Cerrar Sesión</button>
     </div>
+    <div style="text-align:center;font-size:10.5px;color:var(--muted);padding:4px 0 12px;">
+      Gráficos impulsados por <a href="https://www.tradingview.com/" target="_blank" style="color:var(--muted);">TradingView Lightweight Charts™</a>
+    </div>
   </main>
 
   <nav class="bottom-nav">
@@ -208,45 +217,65 @@
   </nav>
 </div>
 
-<!-- MODALES -->
+<!-- MODAL ANOTAR / EDITAR (GUARDAR ARRIBA PARA NO CERRAR TECLADO) -->
 <div id="modal-tx" class="modal-backdrop hidden"><div class="modal-sheet">
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;"><div id="tx-modal-title" style="font-size:16px;font-weight:800;">Anotar Movimiento</div><button class="btn btn-ghost btn-sm" id="btn-close-tx">✕</button></div>
-  <div class="seg-bar" style="margin-bottom:10px;"><button class="seg-btn active" id="type-expense" style="background:var(--red);color:#fff;">📉 Gasto (-)</button><button class="seg-btn" id="type-income">📈 Ingreso (+)</button></div>
-  <input id="direct-amount" type="number" inputmode="decimal" step="0.01" placeholder="S/ 0.00" style="font-size:28px;font-weight:800;text-align:center;padding:12px;" />
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;gap:8px;">
+    <button class="btn btn-ghost btn-sm" id="btn-close-tx">✕</button>
+    <div id="tx-modal-title" style="font-size:15px;font-weight:800;">Anotar Movimiento</div>
+    <button id="btn-save-tx" class="btn btn-primary btn-sm" style="padding:7px 14px;">✔ Guardar</button>
+  </div>
+  <div class="seg-bar" style="margin-bottom:8px;"><button class="seg-btn active" id="type-expense" style="background:var(--red);color:#fff;">📉 Gasto (-)</button><button class="seg-btn" id="type-income">📈 Ingreso (+)</button></div>
+  <input id="direct-amount" type="number" inputmode="decimal" step="0.01" placeholder="S/ 0.00" style="font-size:26px;font-weight:800;text-align:center;padding:10px;" />
   <div id="quick-amt-bar" class="quick-amt-bar"></div>
   <div id="tx-cat-grid" class="emoji-grid"></div>
-  <div style="margin-top:9px;"><input id="tx-desc" type="text" placeholder="Descripción corta (ej. Menú, pasaje...)" maxlength="80" /></div>
-  <div style="margin-top:8px;"><input id="tx-datetime" type="datetime-local" style="font-size:13px;" /></div>
-  <div style="display:flex;gap:7px;margin-top:12px;">
-    <button id="btn-delete-tx" class="btn btn-red hidden">🗑️</button>
-    <button id="btn-repeat-tx" class="btn btn-ghost hidden">🔁 Repetir hoy</button>
-    <button id="btn-save-tx" class="btn btn-primary" style="flex:1;padding:12px;">Guardar</button>
+  <div style="margin-top:8px;"><input id="tx-desc" type="text" placeholder="Descripción corta (ej. Menú, pasaje...)" maxlength="80" /></div>
+  <div style="display:grid;grid-template-columns:1fr 110px;gap:7px;margin-top:8px;">
+    <button type="button" id="btn-pick-date" class="btn btn-ghost" style="justify-content:flex-start;font-size:13px;">📅 Hoy</button>
+    <input id="tx-time" type="time" style="font-size:13px;text-align:center;" />
   </div>
+  <div style="display:flex;gap:7px;margin-top:10px;">
+    <button id="btn-delete-tx" class="btn btn-red hidden" style="flex:1;">🗑️ Eliminar</button>
+    <button id="btn-repeat-tx" class="btn btn-ghost hidden" style="flex:2;">🔁 Repetir hoy</button>
+  </div>
+</div></div>
+
+<!-- MODAL CALENDARIO REAL -->
+<div id="modal-calendar" class="modal-backdrop hidden" style="z-index:85;"><div class="modal-sheet">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+    <button id="cal-prev" class="btn btn-ghost btn-sm">◀</button>
+    <strong id="cal-month-lbl" style="font-size:15px;">Diciembre 2026</strong>
+    <div style="display:flex;gap:6px;"><button id="cal-next" class="btn btn-ghost btn-sm">▶</button><button id="btn-close-cal" class="btn btn-ghost btn-sm">✕</button></div>
+  </div>
+  <div class="cal-grid" style="margin-bottom:5px;">
+    <div class="cal-dow">L</div><div class="cal-dow">M</div><div class="cal-dow">M</div><div class="cal-dow">J</div><div class="cal-dow">V</div><div class="cal-dow">S</div><div class="cal-dow">D</div>
+  </div>
+  <div id="cal-grid" class="cal-grid"></div>
 </div></div>
 
 <div id="modal-sl" class="modal-backdrop hidden"><div class="modal-sheet">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><div style="font-size:16px;font-weight:800;">🛑 Límite de Gasto Mensual</div><button class="btn btn-ghost btn-sm" id="btn-close-sl">✕</button></div>
-  <p style="font-size:12px;color:var(--muted);margin:0 0 10px;">Fija el monto máximo que deseas gastar en el mes. Se dibujará la línea roja punteada en ese valor.</p>
+  <p style="font-size:12px;color:var(--muted);margin:0 0 10px;">Fija tu límite máximo de gasto del mes. La línea roja aparecerá como piso dentro de tu gráfico de Capital.</p>
   <input id="sl-direct-limit" type="number" inputmode="decimal" step="10" placeholder="Ej. 1800" style="font-size:22px;font-weight:800;text-align:center;margin-bottom:14px;" />
-  <button id="btn-save-sl" class="btn btn-red" style="width:100%;">Fijar Línea Stop Loss</button>
+  <button id="btn-save-sl" class="btn btn-red" style="width:100%;">Fijar Stop Loss</button>
 </div></div>
 
 <div id="modal-sched" class="modal-backdrop hidden"><div class="modal-sheet">
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;"><div id="sched-modal-title" style="font-size:16px;font-weight:800;">📅 Programar Pago</div><button class="btn btn-ghost btn-sm" id="btn-close-sched">✕</button></div>
-  <div style="margin-bottom:8px;"><input id="sc-title" type="text" placeholder="Nombre (ej. Internet, Luz, Alquiler)" /></div>
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;"><div id="sched-modal-title" style="font-size:16px;font-weight:800;">📅 Programar</div><button class="btn btn-ghost btn-sm" id="btn-close-sched">✕</button></div>
+  <div class="seg-bar" style="margin-bottom:9px;"><button class="seg-btn active" id="sc-kind-pay">💳 Pago Programado</button><button class="seg-btn" id="sc-kind-event" style="color:var(--green-bright);">🎉 Evento / Agenda</button></div>
+  <div style="margin-bottom:8px;"><input id="sc-title" type="text" placeholder="Ej. Luz / Cumpleaños de mamá" /></div>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
-    <input id="sc-amount" type="number" inputmode="decimal" step="0.01" placeholder="Monto S/" />
-    <input id="sc-date" type="date" />
+    <input id="sc-amount" type="number" inputmode="decimal" step="0.01" placeholder="Monto S/ (opcional)" />
+    <button type="button" id="btn-sc-date" class="btn btn-ghost" style="font-size:13px;">📅 Fecha</button>
   </div>
-  <div style="margin-bottom:8px;"><label style="font-size:11px;color:var(--muted);">Categoría</label><select id="sc-cat"></select></div>
+  <div id="sc-cat-wrap" style="margin-bottom:8px;"><label style="font-size:11px;color:var(--muted);">Categoría</label><select id="sc-cat"></select></div>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
-    <div><label style="font-size:11px;color:var(--muted);">Frecuencia</label><select id="sc-freq"><option value="monthly">Todos los meses</option><option value="once">Solo 1 vez</option><option value="count">Por cuotas (X veces)</option></select></div>
+    <div><label style="font-size:11px;color:var(--muted);">Frecuencia</label><select id="sc-freq"><option value="monthly">Todos los meses</option><option value="yearly">Todos los años</option><option value="once">Solo 1 vez</option><option value="count">Por cuotas (X veces)</option></select></div>
     <div id="sc-count-wrap" class="hidden"><label style="font-size:11px;color:var(--muted);">¿Cuántas veces?</label><input id="sc-count" type="number" min="1" value="2" /></div>
   </div>
   <div style="display:flex;gap:8px;">
     <button id="btn-del-sched" class="btn btn-red hidden">🗑️</button>
     <button id="btn-cal-sched" class="btn btn-ghost">📅 Calendar</button>
-    <button id="btn-save-sched" class="btn btn-primary" style="flex:1;">Guardar Pago</button>
+    <button id="btn-save-sched" class="btn btn-primary" style="flex:1;">Guardar</button>
   </div>
 </div></div>
 
@@ -257,7 +286,7 @@
 </div></div>
 
 <div id="modal-excel" class="modal-backdrop hidden"><div class="modal-sheet">
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><div style="font-size:15px;font-weight:800;">📋 Texto para Excel</div><button class="btn btn-ghost btn-sm" id="btn-close-excel">✕</button></div>
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><div id="excel-modal-title" style="font-size:15px;font-weight:800;">📋 Texto para Copiar</div><button class="btn btn-ghost btn-sm" id="btn-close-excel">✕</button></div>
   <textarea id="excel-textarea" rows="9" readonly style="width:100%;background:#0b0e14;color:var(--text);border:1px solid var(--border);border-radius:10px;padding:10px;font-family:monospace;font-size:11px;"></textarea>
   <button id="btn-copy-textarea" class="btn btn-primary" style="width:100%;margin-top:10px;">Copiar Todo</button>
 </div></div>
