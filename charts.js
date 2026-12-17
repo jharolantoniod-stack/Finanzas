@@ -1,12 +1,7 @@
 import { renderCapitalReport } from './report.js';
+import { getPendingMonthBills } from './sched.js';
 
-export const MACRO_GROUPS = {
-  diario: { name: "Día a día", color: "#38bdf8" },
-  principal: { name: "Gastos Principales", color: "#f59e0b" },
-  secundario: { name: "Gastos Secundarios", color: "#a855f7" },
-  ingreso: { name: "Ingresos", color: "#00e676" }
-};
-
+export const MACRO_GROUPS = { diario: { name: "Día a día", color: "#38bdf8" }, principal: { name: "Gastos Principales", color: "#f59e0b" }, secundario: { name: "Gastos Secundarios", color: "#a855f7" }, ingreso: { name: "Ingresos", color: "#00e676" } };
 export const fmtS = n => `S/ ${Number(n || 0).toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const fmtDate = ms => new Date(ms).toLocaleDateString("es-PE", { day: "2-digit", month: "2-digit", year: "numeric" });
 export const fmtTime = ms => new Date(ms).toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit", hour12: false });
@@ -18,59 +13,66 @@ export const prettyDayLabel = dk => {
   return new Date(y, m - 1, d).toLocaleDateString("es-PE", { weekday: "short", day: "numeric", month: "short" });
 };
 
-export function getPeriodRanges(tf) {
+export function getPeriodRanges(tf, offset = 0) {
   const now = new Date();
-  let start, prevStart, prevEnd, label, prevLabel;
+  let start, end, prevStart, prevEnd, label, prevLabel, title;
   if (tf === "week") {
     const day = (now.getDay() + 6) % 7;
-    start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - day, 0, 0, 0).getTime();
-    prevStart = start - 7 * 86400000; prevEnd = start - 1; label = "esta semana"; prevLabel = "la semana anterior";
+    start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - day + offset * 7, 0, 0, 0).getTime();
+    end = offset === 0 ? Date.now() : start + 7 * 86400000 - 1;
+    prevStart = start - 7 * 86400000; prevEnd = start - 1; label = "la semana"; prevLabel = "la sem. ant.";
+    title = offset === 0 ? "Esta Semana" : `Sem ${fmtDate(start).slice(0,5)}`;
   } else if (tf === "month") {
-    start = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0).getTime();
-    prevStart = new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0).getTime();
-    prevEnd = start - 1; label = "este mes"; prevLabel = "el mes anterior";
+    const d = new Date(now.getFullYear(), now.getMonth() + offset, 1, 0, 0, 0);
+    start = d.getTime();
+    end = offset === 0 ? Date.now() : new Date(d.getFullYear(), d.getMonth() + 1, 1, 0, 0, 0).getTime() - 1;
+    prevStart = new Date(d.getFullYear(), d.getMonth() - 1, 1, 0, 0, 0).getTime(); prevEnd = start - 1;
+    label = "el mes"; prevLabel = "el mes ant.";
+    title = d.toLocaleDateString("es-PE", { month: "short", year: "numeric" }).toUpperCase();
   } else if (tf === "quarter") {
-    const q = Math.floor(now.getMonth() / 3) * 3;
-    start = new Date(now.getFullYear(), q, 1, 0, 0, 0).getTime();
-    prevStart = new Date(now.getFullYear(), q - 3, 1, 0, 0, 0).getTime();
-    prevEnd = start - 1; label = "este trimestre"; prevLabel = "el trimestre anterior";
+    const q = Math.floor(now.getMonth() / 3) * 3 + offset * 3, d = new Date(now.getFullYear(), q, 1, 0, 0, 0);
+    start = d.getTime();
+    end = offset === 0 ? Date.now() : new Date(d.getFullYear(), d.getMonth() + 3, 1, 0, 0, 0).getTime() - 1;
+    prevStart = new Date(d.getFullYear(), d.getMonth() - 3, 1, 0, 0, 0).getTime(); prevEnd = start - 1;
+    label = "el trimestre"; prevLabel = "el trim. ant."; title = `T${Math.floor(d.getMonth()/3)+1} ${d.getFullYear()}`;
   } else {
-    start = new Date(now.getFullYear(), 0, 1, 0, 0, 0).getTime();
-    prevStart = new Date(now.getFullYear() - 1, 0, 1, 0, 0, 0).getTime();
-    prevEnd = start - 1; label = "este año"; prevLabel = "el año anterior";
+    const y = now.getFullYear() + offset;
+    start = new Date(y, 0, 1, 0, 0, 0).getTime();
+    end = offset === 0 ? Date.now() : new Date(y + 1, 0, 1, 0, 0, 0).getTime() - 1;
+    prevStart = new Date(y - 1, 0, 1, 0, 0, 0).getTime(); prevEnd = start - 1;
+    label = "el año"; prevLabel = "el año ant."; title = String(y);
   }
-  return { start, end: Date.now(), prevStart, prevEnd, label, prevLabel };
-}
-
-export function getLastMonthSpend(state) {
-  const now = new Date(), s = new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime(), e = new Date(now.getFullYear(), now.getMonth(), 1).getTime() - 1;
-  const calc = state.movements.filter(m => m.type === "expense" && m.timestamp >= s && m.timestamp <= e).reduce((a, m) => a + Number(m.amount), 0);
-  return calc > 0 ? calc : (state.stopLossPrevOverride !== null ? Number(state.stopLossPrevOverride) : 2000);
+  return { start, end, prevStart, prevEnd, label, prevLabel, title };
 }
 
 const $ = id => document.getElementById(id);
-let mainChart, mainSeries, slChart, slSeries, trendChart, mainPL = [], slPL = [];
+let mainChart, mainSeries, slChart, slSeries, trendChart, fsChart, mainPL = [], slPL = [];
+let lastEqPts = [], lastMarkers = [], lastTrendSeries = [];
+
+const baseOpts = (w, h, timeVis = true) => ({
+  width: w, height: h,
+  layout: { background: { color: "#131722" }, textColor: "#848e9c", fontSize: 11 },
+  grid: { vertLines: { color: "rgba(42,46,57,0.45)" }, horzLines: { color: "rgba(42,46,57,0.45)" } },
+  rightPriceScale: { borderColor: "#2a2e39", scaleMargins: { top: 0.14, bottom: 0.12 } },
+  timeScale: { borderColor: "#2a2e39", timeVisible: timeVis, secondsVisible: false },
+  crosshair: { mode: 1 },
+  localization: { priceFormatter: p => `S/ ${p.toFixed(0)}`, timeFormatter: t => typeof t === "string" ? t : `${fmtDate(t*1000)} ${fmtTime(t*1000)}` }
+});
 
 export function initCharts() {
   if (mainChart || typeof LightweightCharts === "undefined") return;
-  const opts = {
-    layout: { background: { color: "#131722" }, textColor: "#848e9c", fontSize: 11 },
-    grid: { vertLines: { color: "rgba(42,46,57,0.45)" }, horzLines: { color: "rgba(42,46,57,0.45)" } },
-    rightPriceScale: { borderColor: "#2a2e39", scaleMargins: { top: 0.14, bottom: 0.12 } },
-    timeScale: { borderColor: "#2a2e39", timeVisible: true, secondsVisible: false },
-    crosshair: { mode: 1 },
-    localization: { priceFormatter: p => `S/ ${p.toFixed(0)}`, timeFormatter: t => typeof t === "string" ? t : `${fmtDate(t*1000)} ${fmtTime(t*1000)}` }
-  };
-  mainChart = LightweightCharts.createChart($("tv-main-chart"), { ...opts, width: $("tv-main-chart").clientWidth, height: 220 });
-  mainSeries = mainChart.addAreaSeries({ lineColor: "#089981", topColor: "rgba(8,153,129,0.38)", bottomColor: "rgba(8,153,129,0.02)", lineWidth: 2 });
+  mainChart = LightweightCharts.createChart($("tv-main-chart"), baseOpts($("tv-main-chart").clientWidth, 215, true));
+  mainSeries = mainChart.addAreaSeries({ lineColor: "#089981", topColor: "rgba(8,153,129,0.38)", bottomColor: "rgba(8,153,129,0.02)", lineWidth: 2, title: "Capital", lastValueVisible: true });
   mainChart.subscribeCrosshairMove(p => { const v = p.time && p.seriesData ? p.seriesData.get(mainSeries) : null; $("crosshair-val").textContent = v ? fmtS(v.value) : "--"; });
-  slChart = LightweightCharts.createChart($("tv-sl-chart"), { ...opts, width: $("tv-sl-chart").clientWidth, height: 130 });
-  slSeries = slChart.addAreaSeries({ lineColor: "#f23645", topColor: "rgba(242,54,69,0.3)", bottomColor: "rgba(242,54,69,0.02)", lineWidth: 2 });
-  trendChart = LightweightCharts.createChart($("tv-trend-chart"), { ...opts, width: $("tv-trend-chart").clientWidth, height: 190, timeScale: { borderColor: "#2a2e39", timeVisible: false } });
+  slChart = LightweightCharts.createChart($("tv-sl-chart"), baseOpts($("tv-sl-chart").clientWidth, 125, true));
+  slSeries = slChart.addAreaSeries({ lineColor: "#f23645", topColor: "rgba(242,54,69,0.3)", bottomColor: "rgba(242,54,69,0.02)", lineWidth: 2, title: "Gastado", lastValueVisible: true });
+  trendChart = LightweightCharts.createChart($("tv-trend-chart"), baseOpts($("tv-trend-chart").clientWidth, 190, false));
+  $("btn-close-fs").onclick = () => { $("modal-fs-chart").classList.add("hidden"); if (fsChart) { fsChart.remove(); fsChart = null; } };
   window.addEventListener("resize", () => {
     if ($("tv-main-chart").clientWidth) mainChart.applyOptions({ width: $("tv-main-chart").clientWidth });
     if ($("tv-sl-chart").clientWidth) slChart.applyOptions({ width: $("tv-sl-chart").clientWidth });
     if ($("tv-trend-chart").clientWidth) trendChart.applyOptions({ width: $("tv-trend-chart").clientWidth });
+    if (fsChart && $("fs-chart-box").clientWidth) fsChart.applyOptions({ width: $("fs-chart-box").clientWidth, height: $("fs-chart-box").clientHeight });
   });
 }
 
@@ -87,24 +89,32 @@ function applyPipGrid(chart, series, plArr, data, step) {
 }
 
 export function renderChartsTab(state) {
-  const { start, prevStart, prevEnd, label, prevLabel } = getPeriodRanges(state.timeframe);
+  const { start, prevStart, prevEnd, label, prevLabel } = getPeriodRanges(state.timeframe, 0);
   const sorted = [...state.movements].sort((a, b) => a.timestamp - b.timestamp);
   let startBal = state.initialCapital, curBal = state.initialCapital, pInc = 0, pExp = 0, prevExp = 0, cumSpend = 0, prevT = 0;
   const eqPts = [], slPts = [], periodExpMovs = [];
+  let maxExpMov = null, maxIncMov = null, maxExpT = 0, maxIncT = 0;
 
   sorted.forEach(m => {
     const amt = Number(m.amount), delta = m.type === "income" ? amt : -amt;
     curBal += delta;
     if (m.timestamp < start) startBal += delta;
     if (m.timestamp >= start) {
-      if (m.type === "income") pInc += amt; else { pExp += amt; cumSpend += amt; periodExpMovs.push(m); }
       let t = Math.floor(m.timestamp / 1000); if (t <= prevT) t = prevT + 1; prevT = t;
+      if (m.type === "income") { pInc += amt; if (!maxIncMov || amt > Number(maxIncMov.amount)) { maxIncMov = m; maxIncT = t; } }
+      else { pExp += amt; cumSpend += amt; periodExpMovs.push(m); if (!maxExpMov || amt > Number(maxExpMov.amount)) { maxExpMov = m; maxExpT = t; } }
       if (!eqPts.length) { eqPts.push({ time: t - 1, value: startBal }); slPts.push({ time: t - 1, value: 0 }); }
       eqPts.push({ time: t, value: Number(curBal.toFixed(2)) }); slPts.push({ time: t, value: Number(cumSpend.toFixed(2)) });
     } else if (m.timestamp >= prevStart && m.timestamp <= prevEnd && m.type === "expense") prevExp += amt;
   });
 
   if (!eqPts.length) { const t = Math.floor(Date.now() / 1000); eqPts.push({ time: t - 3600, value: startBal }, { time: t, value: curBal }); slPts.push({ time: t - 3600, value: 0 }, { time: t, value: 0 }); }
+  lastEqPts = eqPts;
+  lastMarkers = [];
+  if (maxIncMov) lastMarkers.push({ time: maxIncT, position: "aboveBar", color: "#00e676", shape: "arrowUp", text: `+${fmtS(maxIncMov.amount)}` });
+  if (maxExpMov) lastMarkers.push({ time: maxExpT, position: "belowBar", color: "#f23645", shape: "arrowDown", text: `-${fmtS(maxExpMov.amount)}` });
+  lastMarkers.sort((a, b) => a.time - b.time);
+
   const net = pInc - pExp, capDiff = curBal - startBal, capPct = startBal > 0 ? (capDiff / startBal) * 100 : 0;
   $("kpi-balance").textContent = fmtS(curBal); $("lbl-period-net").textContent = `Ahorro (${label})`;
   $("kpi-net").textContent = `${net >= 0 ? "+" : ""}${fmtS(net)}`; $("kpi-net").style.color = net >= 0 ? "var(--green-bright)" : "var(--red)";
@@ -115,38 +125,36 @@ export function renderChartsTab(state) {
   else if (capDiff >= 0) $("kpi-growth-badge").innerHTML = `<span class="badge-up">▲ Subiste +${capPct.toFixed(1)}%</span>`;
   else $("kpi-growth-badge").innerHTML = `<span class="badge-down">▼ Bajaste ${capPct.toFixed(1)}%</span>`;
 
-  $("prev-spend-ref").textContent = fmtS(prevExp);
-  if (!prevExp) $("period-vs-prev").textContent = "Sin cierre previo";
-  else { const c = ((prevExp - pExp) / prevExp) * 100; $("period-vs-prev").textContent = c >= 0 ? `Gastando ${c.toFixed(0)}% menos` : `Gastando ${Math.abs(c).toFixed(0)}% más`; }
+  const pendBills = getPendingMonthBills(state), freeReal = curBal - pendBills;
+  $("kpi-free-real").innerHTML = pendBills > 0 ? `Por pagar: ${fmtS(pendBills)} · Libre: <strong style="color:${freeReal>=0?"var(--cyan)":"var(--red)"};">${fmtS(freeReal)}</strong>` : `Libre real: <strong style="color:var(--cyan);">${fmtS(curBal)}</strong>`;
+  if (!prevExp) $("period-vs-prev").textContent = "Sin cierre ant.";
+  else { const c = ((prevExp - pExp) / prevExp) * 100; $("period-vs-prev").textContent = c >= 0 ? `-${c.toFixed(0)}% gasto vs ant.` : `+${Math.abs(c).toFixed(0)}% gasto`; }
 
   if (mainSeries) {
     mainSeries.applyOptions({ lineColor: curBal >= startBal ? "#089981" : "#f23645", topColor: curBal >= startBal ? "rgba(8,153,129,0.35)" : "rgba(242,54,69,0.35)" });
-    mainSeries.setData(eqPts); applyPipGrid(mainChart, mainSeries, mainPL, eqPts, state.pipStep); mainChart.timeScale().fitContent();
+    mainSeries.setData(eqPts); mainSeries.setMarkers(lastMarkers);
+    applyPipGrid(mainChart, mainSeries, mainPL, eqPts, state.pipStep); mainChart.timeScale().fitContent();
   }
 
-  const lastM = getLastMonthSpend(state), stopLossLimit = Math.max(0, lastM - Number(state.stopLossReduce || 0));
+  const stopLossLimit = Number(state.stopLossLimit || 0);
   const mStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
   const curMonthSpend = state.movements.filter(m => m.type === "expense" && m.timestamp >= mStart).reduce((s, m) => s + Number(m.amount), 0);
   const pctUsed = stopLossLimit > 0 ? (curMonthSpend / stopLossLimit) * 100 : 0;
 
-  $("sl-subtext").innerHTML = `Límite: <strong style="color:#fff;">${fmtS(stopLossLimit)}</strong> (${fmtS(lastM)} - ${fmtS(state.stopLossReduce)}) · Llevan: <strong>${pctUsed.toFixed(0)}%</strong>`;
+  $("sl-subtext").innerHTML = stopLossLimit > 0 ? `Tope fijo: <strong style="color:#fff;">${fmtS(stopLossLimit)}</strong> · Llevan: <strong>${pctUsed.toFixed(0)}%</strong>` : `Sin tope definido (toca Fijar)`;
   const fill = $("sl-progress"); fill.style.width = `${Math.min(100, pctUsed)}%`;
   fill.style.background = pctUsed >= 100 ? "var(--red)" : pctUsed >= 80 ? "var(--amber)" : "var(--green)";
 
   if (slSeries) {
     slSeries.setData(slPts); slPL.forEach(p => slSeries.removePriceLine(p)); slPL = [];
-    if (stopLossLimit > 0) slPL.push(slSeries.createPriceLine({ price: stopLossLimit, color: "#f23645", lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: "LÍMITE" }));
+    if (stopLossLimit > 0) slPL.push(slSeries.createPriceLine({ price: stopLossLimit, color: "#f23645", lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: `TOPE ${fmtS(stopLossLimit)}` }));
     slChart.timeScale().fitContent();
   }
 
+  lastTrendSeries = [];
   if (trendChart && $("tv-trend-chart").clientWidth && typeof LightweightCharts !== "undefined") {
     $("tv-trend-chart").innerHTML = "";
-    trendChart = LightweightCharts.createChart($("tv-trend-chart"), {
-      layout: { background: { color: "#131722" }, textColor: "#848e9c", fontSize: 11 },
-      grid: { vertLines: { color: "rgba(42,46,57,0.45)" }, horzLines: { color: "rgba(42,46,57,0.45)" } },
-      rightPriceScale: { borderColor: "#2a2e39" }, timeScale: { borderColor: "#2a2e39", timeVisible: false },
-      localization: { priceFormatter: p => `S/ ${p.toFixed(0)}` }, width: $("tv-trend-chart").clientWidth, height: 190
-    });
+    trendChart = LightweightCharts.createChart($("tv-trend-chart"), baseOpts($("tv-trend-chart").clientWidth, 190, false));
     const items = state.trendMode === "groups"
       ? ["diario", "principal", "secundario"].map(k => ({ id: k, name: MACRO_GROUPS[k].name, color: MACRO_GROUPS[k].color }))
       : state.categories.filter(c => c.type === "expense").map(c => ({ id: c.id, name: `${c.emoji} ${c.name}`, color: c.color }));
@@ -164,44 +172,37 @@ export function renderChartsTab(state) {
     while (cur.getTime() <= endMs) { days.push(dayKey(cur.getTime())); cur.setDate(cur.getDate() + 1); }
     if (!days.length) days.push(dayKey(endMs));
     items.filter(i => state.activeTrendFilters.has(i.id)).forEach(item => {
-      const s = trendChart.addLineSeries({ color: item.color, lineWidth: 2 }); let run = 0, dt = {};
+      const s = trendChart.addLineSeries({ color: item.color, lineWidth: 2, title: item.name, lastValueVisible: true, priceLineVisible: false });
+      let run = 0, dt = {};
       periodExpMovs.forEach(m => {
         const c = state.categories.find(x => x.id === m.catId);
         if (state.trendMode === "groups" ? (c && c.group === item.id) : (m.catId === item.id)) dt[dayKey(m.timestamp)] = (dt[dayKey(m.timestamp)] || 0) + Number(m.amount);
       });
-      s.setData(days.map(d => { run += (dt[d] || 0); return { time: d, value: Number(run.toFixed(2)) }; }));
+      const pts = days.map(d => { run += (dt[d] || 0); return { time: d, value: Number(run.toFixed(2)) }; });
+      s.setData(pts);
+      lastTrendSeries.push({ name: item.name, color: item.color, data: pts });
     });
     trendChart.timeScale().fitContent();
   }
-
   renderCapitalReport({ state, start, startBal, curBal, pInc, pExp, prevExp, label, prevLabel, periodExpMovs, stopLossLimit, curMonthSpend });
 }
 
-export function renderDonutTab(state, onCatClick) {
-  const { start } = getPeriodRanges(state.timeframe), exp = state.movements.filter(m => m.type === "expense" && m.timestamp >= start);
-  const total = exp.reduce((s, m) => s + Number(m.amount), 0); $("dist-total").textContent = fmtS(total);
-  const ut = {}; exp.forEach(m => { const k = m.userName || "Usuario"; ut[k] = (ut[k] || 0) + Number(m.amount); });
-  $("user-split-summary").innerHTML = Object.entries(ut).map(([u, v]) => `<span>👤 <strong>${u}:</strong> ${fmtS(v)} (${(total?v/total*100:0).toFixed(0)}%)</span>`).join("") || "<span>Sin gastos</span>";
-  const buckets = {};
-  exp.forEach(m => {
-    const c = state.categories.find(x => x.id === m.catId) || { id: m.catId, emoji: "📦", name: "Otros", group: "secundario", color: "#94a3b8" };
-    const k = state.distMode === "cats" ? c.id : c.group;
-    if (!buckets[k]) buckets[k] = state.distMode === "cats" ? { id: c.id, label: `${c.emoji} ${c.name}`, color: c.color, val: 0 } : { id: c.group, label: MACRO_GROUPS[c.group]?.name || c.group, color: MACRO_GROUPS[c.group]?.color || "#94a3b8", val: 0 };
-    buckets[k].val += Number(m.amount);
-  });
-  const list = Object.values(buckets).sort((a, b) => b.val - a.val);
-  const svg = $("donut-svg"); svg.innerHTML = `<circle cx="21" cy="21" r="15.915" fill="transparent" stroke="#1a2030" stroke-width="5.8"></circle>`;
-  let off = 0;
-  list.forEach(b => {
-    const pct = total > 0 ? (b.val / total) * 100 : 0, c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-    c.setAttribute("cx", "21"); c.setAttribute("cy", "21"); c.setAttribute("r", "15.915"); c.setAttribute("fill", "transparent"); c.setAttribute("stroke", b.color); c.setAttribute("stroke-width", "5.8");
-    c.setAttribute("stroke-dasharray", `${pct} ${100 - pct}`); c.setAttribute("stroke-dashoffset", String(-off)); svg.appendChild(c); off += pct;
-  });
-  const dl = $("dist-list"); dl.innerHTML = list.length ? "" : `<div style="text-align:center;color:var(--muted);padding:16px;">No hay gastos</div>`;
-  list.forEach(b => {
-    const pct = total > 0 ? (b.val / total) * 100 : 0, row = document.createElement("div"); row.className = "cat-row";
-    row.innerHTML = `<div style="flex:1;"><div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;"><span>${b.label}</span><span class="tabular">${fmtS(b.val)} <span style="color:var(--cyan);">(${pct.toFixed(1)}%)</span></span></div><div class="progress-track" style="height:5px;margin-top:6px;"><div class="progress-fill" style="width:${pct}%;background:${b.color};"></div></div></div>`;
-    if (state.distMode === "cats") row.onclick = () => onCatClick(b.id);
-    dl.appendChild(row);
+export function openFullscreenChart(mode, state) {
+  $("modal-fs-chart").classList.remove("hidden");
+  $("fs-chart-title").textContent = mode === "main" ? "📈 Línea de Capital (Pantalla Completa)" : "📉 Tendencias por Categoría";
+  const box = $("fs-chart-box"); box.innerHTML = "";
+  requestAnimationFrame(() => {
+    fsChart = LightweightCharts.createChart(box, baseOpts(box.clientWidth, box.clientHeight || 400, mode === "main"));
+    if (mode === "main") {
+      const s = fsChart.addAreaSeries({ lineColor: "#089981", topColor: "rgba(8,153,129,0.35)", bottomColor: "rgba(8,153,129,0.02)", lineWidth: 2, title: "Capital", lastValueVisible: true });
+      s.setData(lastEqPts); s.setMarkers(lastMarkers);
+      applyPipGrid(fsChart, s, [], lastEqPts, state.pipStep);
+    } else {
+      lastTrendSeries.forEach(item => {
+        const s = fsChart.addLineSeries({ color: item.color, lineWidth: 2, title: item.name, lastValueVisible: true });
+        s.setData(item.data);
+      });
+    }
+    fsChart.timeScale().fitContent();
   });
 }
