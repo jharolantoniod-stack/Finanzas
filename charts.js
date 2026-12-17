@@ -31,8 +31,7 @@ export function getPeriodRanges(tf, offset = 0) {
     const d = new Date(now.getFullYear(), now.getMonth() + offset, 1, 0, 0, 0);
     start = d.getTime(); end = offset === 0 ? Date.now() : new Date(d.getFullYear(), d.getMonth() + 1, 1, 0, 0, 0).getTime() - 1;
     prevStart = new Date(d.getFullYear(), d.getMonth() - 1, 1, 0, 0, 0).getTime(); prevEnd = start - 1;
-    label = "el mes"; prevLabel = "el mes ant.";
-    title = d.toLocaleDateString("es-PE", { month: "short", year: "numeric" }).toUpperCase();
+    label = "el mes"; prevLabel = "el mes ant."; title = d.toLocaleDateString("es-PE", { month: "short", year: "numeric" }).toUpperCase();
   } else if (tf === "quarter") {
     const q = Math.floor(now.getMonth() / 3) * 3 + offset * 3, d = new Date(now.getFullYear(), q, 1, 0, 0, 0);
     start = d.getTime(); end = offset === 0 ? Date.now() : new Date(d.getFullYear(), d.getMonth() + 3, 1, 0, 0, 0).getTime() - 1;
@@ -41,8 +40,7 @@ export function getPeriodRanges(tf, offset = 0) {
   } else {
     const y = now.getFullYear() + offset;
     start = new Date(y, 0, 1, 0, 0, 0).getTime(); end = offset === 0 ? Date.now() : new Date(y + 1, 0, 1, 0, 0, 0).getTime() - 1;
-    prevStart = new Date(y - 1, 0, 1, 0, 0, 0).getTime(); prevEnd = start - 1;
-    label = "el año"; prevLabel = "el año ant."; title = String(y);
+    prevStart = new Date(y - 1, 0, 1, 0, 0, 0).getTime(); prevEnd = start - 1; label = "el año"; prevLabel = "el año ant."; title = String(y);
   }
   return { start, end, prevStart, prevEnd, label, prevLabel, title };
 }
@@ -52,15 +50,50 @@ export function getMonthCloseAndBalance(state) {
   let mStartBal = state.initialCapital, curBal = state.initialCapital;
   state.movements.forEach(m => {
     const d = m.type === "income" ? Number(m.amount) : -Number(m.amount);
-    curBal += d;
-    if (m.timestamp < mStart) mStartBal += d;
+    curBal += d; if (m.timestamp < mStart) mStartBal += d;
   });
   return { mStartBal, curBal };
 }
 
+export function computeMonthProjection(state, curBal, lastRealT) {
+  const now = new Date(), pad = n => String(n).padStart(2, "0");
+  const endMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
+  const endStr = `${endMonth.getFullYear()}-${pad(endMonth.getMonth()+1)}-${pad(endMonth.getDate())}`;
+  const events = [], autoItems = [];
+
+  if (state.includeSchedInProj !== false) {
+    (state.scheduled || []).filter(s => s.active !== false && Number(s.amount || 0) > 0 && s.dueDate <= endStr).forEach(s => {
+      const [y, m, d] = s.dueDate.split("-").map(Number);
+      const ts = Math.max(Date.now() + 3600000, new Date(y, m - 1, d, 18, 0, 0).getTime());
+      events.push({ ts, delta: -Number(s.amount), label: s.title });
+      autoItems.push(s);
+    });
+  }
+  (state.simulated || []).forEach(s => {
+    const [y, m, d] = (s.date || endStr).split("-").map(Number);
+    const ts = Math.max(Date.now() + 1800000, new Date(y, m - 1, d, 19, 0, 0).getTime());
+    events.push({ ts, delta: s.type === "income" ? Number(s.amount) : -Number(s.amount), label: s.title });
+  });
+  events.sort((a, b) => a.ts - b.ts);
+
+  let bal = curBal, prevT = lastRealT || Math.floor(Date.now() / 1000);
+  const projPts = [{ time: prevT, value: Number(bal.toFixed(2)) }];
+  events.forEach(ev => {
+    bal += ev.delta;
+    let t = Math.max(Math.floor(ev.ts / 1000), prevT + 1); prevT = t;
+    projPts.push({ time: t, value: Number(bal.toFixed(2)) });
+  });
+  const endT = Math.max(Math.floor(endMonth.getTime() / 1000), prevT + 1);
+  projPts.push({ time: endT, value: Number(bal.toFixed(2)) });
+
+  const autoTotal = autoItems.reduce((a, s) => a + Number(s.amount || 0), 0);
+  const simNet = (state.simulated || []).reduce((a, s) => a + (s.type === "income" ? Number(s.amount) : -Number(s.amount)), 0);
+  return { projPts, projectedEndBal: bal, autoItems, autoTotal, simNet };
+}
+
 const $ = id => document.getElementById(id);
-let mainChart, mainSeries, trendChart, fsChart, mainPL = [], slLine = null;
-let lastEqPts = [], lastMarkers = [], lastTrendSeries = [], currentHorizon = null;
+let mainChart, mainSeries, projSeries, trendChart, fsChart, mainPL = [], slLine = null;
+let lastEqPts = [], lastProjPts = [], lastMarkers = [], lastTrendSeries = [], currentHorizon = null, projBounds = null;
 
 const baseOpts = (w, h, timeVis = true) => ({
   width: w, height: h,
@@ -80,14 +113,18 @@ export function initCharts() {
     lineWidth: 2, title: "Capital", lastValueVisible: true,
     autoscaleInfoProvider: orig => {
       const res = orig();
-      if (res && currentHorizon !== null) {
-        res.priceRange.minValue = Math.min(res.priceRange.minValue, currentHorizon - 50);
-        res.priceRange.maxValue = Math.max(res.priceRange.maxValue, currentHorizon + 50);
+      if (res) {
+        if (currentHorizon !== null) { res.priceRange.minValue = Math.min(res.priceRange.minValue, currentHorizon - 50); res.priceRange.maxValue = Math.max(res.priceRange.maxValue, currentHorizon + 50); }
+        if (projBounds) { res.priceRange.minValue = Math.min(res.priceRange.minValue, projBounds.min - 40); res.priceRange.maxValue = Math.max(res.priceRange.maxValue, projBounds.max + 40); }
       }
       return res;
     }
   });
-  mainChart.subscribeCrosshairMove(p => { const v = p.time && p.seriesData ? p.seriesData.get(mainSeries) : null; $("crosshair-val").textContent = v ? fmtS(v.value) : "--"; });
+  projSeries = mainChart.addLineSeries({ color: "#f59e0b", lineWidth: 2, lineStyle: 2, title: "Proyección", lastValueVisible: true, priceLineVisible: false });
+  mainChart.subscribeCrosshairMove(p => {
+    const v = p.time && p.seriesData ? (p.seriesData.get(mainSeries) || p.seriesData.get(projSeries)) : null;
+    $("crosshair-val").textContent = v ? fmtS(v.value) : "--";
+  });
   trendChart = LightweightCharts.createChart($("tv-trend-chart"), baseOpts($("tv-trend-chart").clientWidth, 190, false));
   $("btn-close-fs").onclick = () => { $("modal-fs-chart").classList.add("hidden"); if (fsChart) { fsChart.remove(); fsChart = null; } };
   window.addEventListener("resize", () => {
@@ -102,6 +139,7 @@ function applyPipGrid(chart, series, plArr, data, step) {
   if (step === "auto" || !data.length) { chart.applyOptions({ grid: { horzLines: { visible: true, color: "rgba(42,46,57,0.45)" } } }); return; }
   let ef = Number(step), vals = data.map(d => d.value), min = Math.min(...vals), max = Math.max(...vals);
   if (currentHorizon !== null) { min = Math.min(min, currentHorizon); max = Math.max(max, currentHorizon); }
+  if (projBounds) { min = Math.min(min, projBounds.min); max = Math.max(max, projBounds.max); }
   if (min === max) { min -= ef; max += ef; }
   while ((max - min) / ef > 28) ef *= 2;
   chart.applyOptions({ grid: { horzLines: { visible: false } } });
@@ -114,18 +152,12 @@ export function renderChartsTab(state) {
   const { start, prevStart, prevEnd, label, prevLabel } = getPeriodRanges(state.timeframe, 0);
   const sorted = [...state.movements].sort((a, b) => a.timestamp - b.timestamp);
   const now = new Date(), mStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0).getTime();
-
-  let startBal = state.initialCapital, curBal = state.initialCapital, mStartBal = state.initialCapital;
-  let pInc = 0, pExp = 0, prevExp = 0, prevT = 0;
-  const eqPts = [], periodExpMovs = [];
-  let maxExpMov = null, maxIncMov = null, maxExpT = 0, maxIncT = 0;
+  let startBal = state.initialCapital, curBal = state.initialCapital, mStartBal = state.initialCapital, pInc = 0, pExp = 0, prevExp = 0, prevT = 0;
+  const eqPts = [], periodExpMovs = []; let maxExpMov = null, maxIncMov = null, maxExpT = 0, maxIncT = 0;
 
   sorted.forEach(m => {
     const amt = Number(m.amount), delta = m.type === "income" ? amt : -amt;
-    curBal += delta;
-    if (m.timestamp < start) startBal += delta;
-    if (m.timestamp < mStart) mStartBal += delta;
-
+    curBal += delta; if (m.timestamp < start) startBal += delta; if (m.timestamp < mStart) mStartBal += delta;
     if (m.timestamp >= start) {
       let t = Math.floor(m.timestamp / 1000); if (t <= prevT) t = prevT + 1; prevT = t;
       if (m.type === "income") { pInc += amt; if (!maxIncMov || amt > Number(maxIncMov.amount)) { maxIncMov = m; maxIncT = t; } }
@@ -142,13 +174,11 @@ export function renderChartsTab(state) {
   lastMarkers.sort((a, b) => a.time - b.time);
 
   const net = pInc - pExp, capDiff = curBal - startBal, capPct = Math.abs(startBal) > 0 ? (capDiff / Math.abs(startBal)) * 100 : 0;
-  $("kpi-balance").textContent = fmtS(curBal);
-  $("kpi-balance").style.color = curBal < 0 ? "var(--red)" : "var(--text)";
+  $("kpi-balance").textContent = fmtS(curBal); $("kpi-balance").style.color = curBal < 0 ? "var(--red)" : "var(--text)";
   $("lbl-period-net").textContent = `Balance (${label})`;
   $("kpi-net").textContent = `${net >= 0 ? "+" : ""}${fmtS(net)}`; $("kpi-net").style.color = net >= 0 ? "var(--green-bright)" : "var(--red)";
   $("kpi-net-pct").textContent = `${capPct >= 0 ? "+" : ""}${capPct.toFixed(1)}% vs inicio`;
   $("kpi-inc").textContent = `+${fmtS(pInc)}`; $("kpi-exp").textContent = `-${fmtS(pExp)}`;
-
   if (Math.abs(capPct) < 1 && Math.abs(capDiff) < 20) $("kpi-growth-badge").innerHTML = `<span class="badge-flat">⚖️ Te mantienes</span>`;
   else if (capDiff >= 0) $("kpi-growth-badge").innerHTML = `<span class="badge-up">▲ Subiste +${capPct.toFixed(1)}%</span>`;
   else $("kpi-growth-badge").innerHTML = `<span class="badge-down">▼ Bajaste ${capPct.toFixed(1)}%</span>`;
@@ -158,55 +188,55 @@ export function renderChartsTab(state) {
   if (!prevExp) $("period-vs-prev").textContent = "Sin cierre ant.";
   else { const c = ((prevExp - pExp) / prevExp) * 100; $("period-vs-prev").textContent = c >= 0 ? `-${c.toFixed(0)}% gasto vs ant.` : `+${Math.abs(c).toFixed(0)}% gasto`; }
 
-  // LÓGICA INTELIGENTE DE HORIZONTE STOP LOSS (POSITIVO Y NEGATIVO)
   const hasH = state.stopLossLimit !== null && state.stopLossLimit !== undefined && !isNaN(state.stopLossLimit);
   currentHorizon = hasH ? Number(state.stopLossLimit) : null;
-  const daysLeft = Math.max(1, new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1);
-  const fill = $("sl-progress");
+  const daysLeft = Math.max(1, new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1), fill = $("sl-progress");
 
-  if (!hasH) {
-    $("sl-subtext").textContent = "Sin horizonte fijado (toca ⚙️ Fijar)";
-    $("sl-daily-left").textContent = "";
-    fill.style.width = "0%";
-    $("main-chart-card").style.borderColor = "var(--border)";
-  } else {
-    const diff = curBal - currentHorizon;
-    const isRecoveryGoal = currentHorizon > mStartBal;
+  if (!hasH) { $("sl-subtext").textContent = "Sin horizonte fijado (toca ⚙️ Fijar)"; $("sl-daily-left").textContent = ""; fill.style.width = "0%"; $("main-chart-card").style.borderColor = "var(--border)"; }
+  else {
+    const diff = curBal - currentHorizon, isRec = currentHorizon > mStartBal;
     if (diff > 0) {
-      const daily = diff / daysLeft;
       $("sl-subtext").innerHTML = `Horizonte: <strong style="color:#fff;">${fmtS(currentHorizon)}</strong> · Colchón: <strong style="color:var(--green-bright);">+${fmtS(diff)}</strong>`;
-      $("sl-daily-left").innerHTML = `✅ Te permites gastar: <strong>${fmtS(diff)}</strong> (${fmtS(daily)}/día por ${daysLeft}d)`;
-      const span = Math.max(1, mStartBal - currentHorizon);
-      const pct = mStartBal > currentHorizon ? Math.min(100, Math.max(0, ((mStartBal - curBal) / span) * 100)) : 0;
-      fill.style.width = `${pct}%`;
-      fill.style.background = pct >= 80 ? "var(--amber)" : "var(--green)";
-      $("main-chart-card").style.borderColor = "var(--border)";
+      $("sl-daily-left").innerHTML = `✅ Te permites gastar: <strong>${fmtS(diff)}</strong> (${fmtS(diff / daysLeft)}/día por ${daysLeft}d)`;
+      const pct = mStartBal > currentHorizon ? Math.min(100, Math.max(0, ((mStartBal - curBal) / Math.max(1, mStartBal - currentHorizon)) * 100)) : 0;
+      fill.style.width = `${pct}%`; fill.style.background = pct >= 80 ? "var(--amber)" : "var(--green)"; $("main-chart-card").style.borderColor = "var(--border)";
     } else {
-      const shortfall = Math.abs(diff), needDaily = shortfall / daysLeft;
-      if (isRecoveryGoal) {
-        const span = Math.max(1, currentHorizon - mStartBal);
-        const recPct = Math.min(100, Math.max(0, ((curBal - mStartBal) / span) * 100));
-        $("sl-subtext").innerHTML = `Meta horizonte: <strong style="color:#fff;">${fmtS(currentHorizon)}</strong> · Avance: ${recPct.toFixed(0)}%`;
-        $("sl-daily-left").innerHTML = `<span style="color:var(--amber);">🎯 Faltan ingresos/aportes: <strong>+${fmtS(shortfall)}</strong> (${fmtS(needDaily)}/día en ${daysLeft}d)</span>`;
-        fill.style.width = `${recPct}%`;
-        fill.style.background = "var(--cyan)";
-        $("main-chart-card").style.borderColor = "var(--border)";
+      const sh = Math.abs(diff), nd = sh / daysLeft;
+      if (isRec) {
+        const rp = Math.min(100, Math.max(0, ((curBal - mStartBal) / Math.max(1, currentHorizon - mStartBal)) * 100));
+        $("sl-subtext").innerHTML = `Meta horizonte: <strong style="color:#fff;">${fmtS(currentHorizon)}</strong> · Avance: ${rp.toFixed(0)}%`;
+        $("sl-daily-left").innerHTML = `<span style="color:var(--amber);">🎯 Faltan ingresos: <strong>+${fmtS(sh)}</strong> (${fmtS(nd)}/día en ${daysLeft}d)</span>`;
+        fill.style.width = `${rp}%`; fill.style.background = "var(--cyan)"; $("main-chart-card").style.borderColor = "var(--border)";
       } else {
-        $("sl-subtext").innerHTML = `Horizonte: <strong style="color:#fff;">${fmtS(currentHorizon)}</strong> · Pasado por ${fmtS(shortfall)}`;
-        $("sl-daily-left").innerHTML = `<span style="color:var(--red);font-weight:700;">🚨 Tocaron/pasaron el límite. Recuperar ${fmtS(needDaily)}/día</span>`;
-        fill.style.width = "100%"; fill.style.background = "var(--red)";
-        $("main-chart-card").style.borderColor = "var(--red)";
+        $("sl-subtext").innerHTML = `Horizonte: <strong style="color:#fff;">${fmtS(currentHorizon)}</strong> · Pasado por ${fmtS(sh)}`;
+        $("sl-daily-left").innerHTML = `<span style="color:var(--red);font-weight:700;">🚨 Tocaron/pasaron límite. Recuperar ${fmtS(nd)}/día</span>`;
+        fill.style.width = "100%"; fill.style.background = "var(--red)"; $("main-chart-card").style.borderColor = "var(--red)";
       }
     }
+  }
+
+  // PROYECCIÓN MENSUAL
+  $("btn-toggle-proj").classList.toggle("active", state.showProjection);
+  const { projPts, projectedEndBal, autoItems } = computeMonthProjection(state, curBal, eqPts[eqPts.length - 1].time);
+  const hasAnyProj = autoItems.length > 0 || (state.simulated || []).length > 0;
+  if (state.showProjection && hasAnyProj) {
+    lastProjPts = projPts;
+    const pVals = projPts.map(p => p.value);
+    projBounds = { min: Math.min(...pVals), max: Math.max(...pVals) };
+    const slMsg = currentHorizon !== null ? (projectedEndBal >= currentHorizon ? `<span style="color:var(--green-bright);">+${fmtS(projectedEndBal - currentHorizon)} vs SL</span>` : `<span style="color:var(--red);">${fmtS(projectedEndBal - currentHorizon)} bajo SL</span>`) : "";
+    $("proj-summary").innerHTML = `<span>🔮 Cierre fin de mes: <strong class="tabular" style="color:#fff;">${fmtS(projectedEndBal)}</strong></span><span>${slMsg}</span>`;
+    $("proj-summary").classList.remove("hidden");
+  } else {
+    lastProjPts = []; projBounds = null;
+    $("proj-summary").classList.add("hidden");
   }
 
   if (mainSeries) {
     mainSeries.applyOptions({ lineColor: curBal >= startBal ? "#089981" : "#f23645", topColor: curBal >= startBal ? "rgba(8,153,129,0.35)" : "rgba(242,54,69,0.35)" });
     if (slLine) { mainSeries.removePriceLine(slLine); slLine = null; }
-    if (currentHorizon !== null) {
-      slLine = mainSeries.createPriceLine({ price: currentHorizon, color: "#f23645", lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: `HORIZONTE ${fmtS(currentHorizon)}` });
-    }
+    if (currentHorizon !== null) slLine = mainSeries.createPriceLine({ price: currentHorizon, color: "#f23645", lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: `HORIZONTE ${fmtS(currentHorizon)}` });
     mainSeries.setData(eqPts); mainSeries.setMarkers(lastMarkers);
+    if (projSeries) projSeries.setData(lastProjPts);
     applyPipGrid(mainChart, mainSeries, mainPL, eqPts, state.pipStep); mainChart.timeScale().fitContent();
   }
 
@@ -247,21 +277,27 @@ export function renderChartsTab(state) {
 
 export function openFullscreenChart(mode, state) {
   $("modal-fs-chart").classList.remove("hidden");
-  $("fs-chart-title").textContent = mode === "main" ? "📈 Línea de Capital y Horizonte" : "📉 Tendencias por Categoría";
+  $("fs-chart-title").textContent = mode === "main" ? "📈 Capital, Stop Loss y Proyección" : "📉 Tendencias por Categoría";
   const box = $("fs-chart-box"); box.innerHTML = "";
   requestAnimationFrame(() => {
     fsChart = LightweightCharts.createChart(box, baseOpts(box.clientWidth, box.clientHeight || 400, mode === "main"));
     if (mode === "main") {
       const s = fsChart.addAreaSeries({
         lineColor: "#089981", topColor: "rgba(8,153,129,0.35)", bottomColor: "rgba(8,153,129,0.02)", lineWidth: 2, title: "Capital", lastValueVisible: true,
-        autoscaleInfoProvider: orig => { const r = orig(); if (r && currentHorizon !== null) { r.priceRange.minValue = Math.min(r.priceRange.minValue, currentHorizon - 50); r.priceRange.maxValue = Math.max(r.priceRange.maxValue, currentHorizon + 50); } return r; }
+        autoscaleInfoProvider: orig => {
+          const r = orig();
+          if (r) {
+            if (currentHorizon !== null) { r.priceRange.minValue = Math.min(r.priceRange.minValue, currentHorizon - 50); r.priceRange.maxValue = Math.max(r.priceRange.maxValue, currentHorizon + 50); }
+            if (projBounds) { r.priceRange.minValue = Math.min(r.priceRange.minValue, projBounds.min - 40); r.priceRange.maxValue = Math.max(r.priceRange.maxValue, projBounds.max + 40); }
+          }
+          return r;
+        }
       });
       if (currentHorizon !== null) s.createPriceLine({ price: currentHorizon, color: "#f23645", lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: "HORIZONTE" });
       s.setData(lastEqPts); s.setMarkers(lastMarkers);
+      if (lastProjPts.length) fsChart.addLineSeries({ color: "#f59e0b", lineWidth: 2, lineStyle: 2, title: "Proyección", lastValueVisible: true }).setData(lastProjPts);
       applyPipGrid(fsChart, s, [], lastEqPts, state.pipStep);
-    } else {
-      lastTrendSeries.forEach(item => fsChart.addLineSeries({ color: item.color, lineWidth: 2, title: item.name, lastValueVisible: true }).setData(item.data));
-    }
+    } else lastTrendSeries.forEach(item => fsChart.addLineSeries({ color: item.color, lineWidth: 2, title: item.name, lastValueVisible: true }).setData(item.data));
     fsChart.timeScale().fitContent();
   });
 }
