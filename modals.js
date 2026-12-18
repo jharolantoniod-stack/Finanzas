@@ -72,7 +72,7 @@ export function initModals(appCtx) {
   $("btn-close-sl").onclick = () => $("modal-sl").classList.add("hidden");
   $("btn-save-sl").onclick = async () => {
     const val = Number($("sl-direct-limit").value); if (isNaN(val)) return ctx.toast("Número inválido");
-    ctx.state.stopLossLimit = val; await ctx.saveConfig(); $("modal-sl").classList.add("hidden"); ctx.toast("🛑 Horizonte fijado");
+    ctx.state.stopLossLimit = val; await ctx.saveConfig(); $("modal-sl").classList.add("hidden"); ctx.toast("🛑 Límite fijado");
   };
 
   $("btn-open-manual").onclick = () => $("modal-manual").classList.remove("hidden");
@@ -105,6 +105,8 @@ export function initModals(appCtx) {
   };
 }
 
+const shiftDay = (dk, delta) => { const [y, m, d] = dk.split("-").map(Number); return dayKey(new Date(y, m - 1, d + delta, 12, 0).getTime()); };
+
 export function openDayLedger(dk) {
   if (!ctx || !dk) return;
   const list = ctx.state.movements.filter(m => dayKey(m.timestamp) === dk).sort((a, b) => b.timestamp - a.timestamp);
@@ -113,6 +115,9 @@ export function openDayLedger(dk) {
   const [y, m, d] = dk.split("-").map(Number), titleDate = new Date(y, m - 1, d).toLocaleDateString("es-PE", { weekday: "short", day: "numeric", month: "short" });
   const tag = dk === dayKey(Date.now()) ? "Hoy · " : dk === dayKey(Date.now() - 86400000) ? "Ayer · " : "";
 
+  $("btn-ledger-prev").classList.remove("hidden"); $("btn-ledger-next").classList.remove("hidden");
+  $("btn-ledger-prev").onclick = () => openDayLedger(shiftDay(dk, -1));
+  $("btn-ledger-next").onclick = () => openDayLedger(shiftDay(dk, 1));
   $("ledger-title").textContent = `📅 ${tag}${titleDate}`;
   $("ledger-total").innerHTML = `${inc > 0 ? `<span style="color:var(--green-bright);">+${fmtS(inc)}</span> ` : ""}<span style="color:var(--red);">-${fmtS(exp)}</span>`;
 
@@ -121,27 +126,17 @@ export function openDayLedger(dk) {
     const c = ctx.state.categories.find(x => x.id === mov.catId) || { emoji: "📦", name: "Otros" };
     const r = document.createElement("div"); r.className = "tx-item";
     r.innerHTML = `<div style="display:flex;align-items:center;gap:9px;flex:1;min-width:0;"><div class="tx-emoji">${c.emoji}</div><div style="min-width:0;"><div style="font-size:13px;font-weight:700;">${c.name}${mov.desc ? ` · <span style="font-weight:400;color:var(--muted);">${mov.desc}</span>` : ""}</div><div style="font-size:11px;color:var(--muted);">${fmtTime(mov.timestamp)} · ${mov.userName || "Pareja"}</div></div></div><div class="tabular" style="font-weight:800;color:${mov.type === "income" ? "var(--green-bright)" : "var(--red)"};">${mov.type === "income" ? "+" : "-"}${fmtS(mov.amount)}</div>`;
-    r.onclick = () => { $("modal-cat-ledger").classList.add("hidden"); openTxModal(mov); };
-    w.appendChild(r);
+    r.onclick = () => { $("modal-cat-ledger").classList.add("hidden"); openTxModal(mov); }; w.appendChild(r);
   });
 
   const schedDay = (ctx.state.scheduled || []).filter(s => s.active !== false && s.dueDate === dk);
   const simDay = (ctx.state.simulated || []).filter(s => s.date === dk);
-  schedDay.forEach(s => {
-    const r = document.createElement("div"); r.className = "tx-item"; r.style.borderColor = "rgba(56,189,248,0.4)";
-    r.innerHTML = `<div><div style="font-size:13px;font-weight:700;">📅 ${s.title}</div><div style="font-size:11px;color:var(--muted);">Programado</div></div><div class="tabular" style="font-weight:700;color:var(--cyan);">${Number(s.amount)>0?`-${fmtS(s.amount)}`:"Agenda"}</div>`;
-    w.appendChild(r);
-  });
-  simDay.forEach(s => {
-    const r = document.createElement("div"); r.className = "tx-item"; r.style.borderColor = "rgba(245,158,11,0.45)";
-    r.innerHTML = `<div><div style="font-size:13px;font-weight:700;">🔮 ${s.title}</div><div style="font-size:11px;color:var(--muted);">Simulado</div></div><div class="tabular" style="font-weight:700;color:var(--amber);">${s.type==="income"?"+":"-"}${fmtS(s.amount)}</div>`;
-    w.appendChild(r);
-  });
+  schedDay.forEach(s => { const r = document.createElement("div"); r.className = "tx-item"; r.style.borderColor = "rgba(56,189,248,0.4)"; r.innerHTML = `<div><div style="font-size:13px;font-weight:700;">📅 ${s.title}</div><div style="font-size:11px;color:var(--muted);">Programado</div></div><div class="tabular" style="font-weight:700;color:var(--cyan);">${Number(s.amount)>0?`-${fmtS(s.amount)}`:"Agenda"}</div>`; w.appendChild(r); });
+  simDay.forEach(s => { const r = document.createElement("div"); r.className = "tx-item"; r.style.borderColor = "rgba(245,158,11,0.45)"; r.innerHTML = `<div><div style="font-size:13px;font-weight:700;">🔮 ${s.title}</div><div style="font-size:11px;color:var(--muted);">Simulado</div></div><div class="tabular" style="font-weight:700;color:var(--amber);">${s.type==="income"?"+":"-"}${fmtS(s.amount)}</div>`; w.appendChild(r); });
   if (!list.length && !schedDay.length && !simDay.length) w.innerHTML = `<div style="text-align:center;color:var(--muted);padding:16px;font-size:12.5px;">Sin gastos ni ingresos registrados este día</div>`;
 
-  $("btn-copy-cat-excel").onclick = () => showExcel(buildExcel(list), `📋 ${titleDate}`);
-  $("modal-cat-ledger").style.zIndex = "100";
-  $("modal-cat-ledger").classList.remove("hidden");
+  $("btn-copy-cat-excel").onclick = () => showExcel(buildExcel(list), `📋 Movimientos ${titleDate}`);
+  $("modal-cat-ledger").style.zIndex = "100"; $("modal-cat-ledger").classList.remove("hidden");
 }
 
 export function renderProjectionPanel(sumEl, listEl) {
@@ -222,6 +217,7 @@ export function showExcel(txt, title = "📋 Texto") { $("excel-modal-title").te
 export function openCategoryLedger(catId) {
   const c = ctx.state.categories.find(x => x.id === catId) || { emoji: "📦", name: "Otros" }, { start, end } = getPeriodRanges(ctx.state.timeframe, ctx.state.periodOffset);
   const list = ctx.state.movements.filter(m => m.catId === catId && m.timestamp >= start && m.timestamp <= end).sort((a,b) => b.timestamp - a.timestamp);
+  $("btn-ledger-prev").classList.add("hidden"); $("btn-ledger-next").classList.add("hidden");
   $("ledger-title").textContent = `${c.emoji} ${c.name}`; $("ledger-total").textContent = `Total: ${fmtS(list.reduce((s,m)=>s+Number(m.amount),0))}`;
   const w = $("ledger-list"); w.innerHTML = "";
   list.forEach(m => {
