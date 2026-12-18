@@ -6,6 +6,7 @@ import { injectModals } from './templates.js';
 import { MACRO_GROUPS, fmtS, fmtTime, dayKey, prettyDayLabel, getPeriodRanges, initCharts, renderChartsTab, openFullscreenChart } from './charts.js';
 import { renderDonutTab } from './donuts.js';
 import { renderScheduledUI, openSchedModal } from './sched.js';
+import { renderNotesUI, openNotesModal } from './notes.js';
 import { initModals, openTxModal, openCategoryLedger, openDayLedger, openCatModal, showExcel, renderSimModal, renderProjectionPanel } from './modals.js';
 import { openCalendar } from './calendar.js';
 
@@ -35,16 +36,15 @@ const normEmail = v => v.includes("@") ? v.trim().toLowerCase() : `${v.trim().to
 let app, auth, db, capSign = 1;
 const state = {
   user: null, usersMap: {}, chartTf: "auto", timeframe: "month", periodOffset: 0, recTimeframe: "month", recOffset: 0,
-  pipStep: "auto", trendMode: "groups", distMode: "cats", donutMode: "exp",
-  showProjection: true, includeSchedInProj: true,
+  pipStep: "auto", trendMode: "groups", distMode: "cats", donutMode: "exp", showProjection: true, includeSchedInProj: true,
   activeTrendFilters: new Set(["diario", "principal", "secundario"]),
   initialCapital: 0, stopLossLimit: null, quickAmounts: [2.5, 10, 20, 50],
-  categories: [...DEFAULT_CATS], movements: [], scheduled: [], simulated: []
+  categories: [...DEFAULT_CATS], movements: [], scheduled: [], simulated: [], notes: []
 };
 
 function showLogin() { $("login-screen").classList.remove("hidden"); $("app-shell").classList.add("hidden"); }
 function showApp() { $("login-screen").classList.add("hidden"); $("app-shell").classList.remove("hidden"); initCharts(openDayLedger); renderAll(); }
-function saveDemo() { if (IS_DEMO) localStorage.setItem("fv_demo_data", JSON.stringify({ initialCapital: state.initialCapital, stopLossLimit: state.stopLossLimit, quickAmounts: state.quickAmounts, categories: state.categories, movements: state.movements, scheduled: state.scheduled, simulated: state.simulated, usersMap: state.usersMap })); }
+function saveDemo() { if (IS_DEMO) localStorage.setItem("fv_demo_data", JSON.stringify({ initialCapital: state.initialCapital, stopLossLimit: state.stopLossLimit, quickAmounts: state.quickAmounts, categories: state.categories, movements: state.movements, scheduled: state.scheduled, simulated: state.simulated, notes: state.notes, usersMap: state.usersMap })); }
 
 async function saveConfig() {
   if (IS_DEMO) { saveDemo(); return renderAll(); }
@@ -88,6 +88,22 @@ async function clearSim() {
   else await Promise.all((state.simulated || []).map(s => deleteDoc(doc(db, "portfolios", PID, "simulated", s.id))));
   toast("🗑️ Simulación eliminada");
 }
+async function addNote(toUid, toName, text) {
+  const n = { fromUid: state.user.uid, fromName: state.user.name, fromColor: state.user.color || "#38bdf8", toUid, toName, text, timestamp: Date.now(), readAt: null, okByName: null };
+  if (IS_DEMO) { state.notes.push({ id: "n_" + Date.now(), ...n }); saveDemo(); renderAll(); }
+  else await addDoc(collection(db, "portfolios", PID, "notes"), n);
+  toast("💬 Nota enviada");
+}
+async function markNoteOk(id) {
+  const upd = { readAt: Date.now(), okByName: state.user.name };
+  if (IS_DEMO) { const x = state.notes.find(n => n.id === id); if (x) Object.assign(x, upd); saveDemo(); renderAll(); }
+  else await updateDoc(doc(db, "portfolios", PID, "notes", id), upd);
+  toast("👍 Marcado como leído");
+}
+async function deleteNote(id) {
+  if (IS_DEMO) { state.notes = state.notes.filter(n => n.id !== id); saveDemo(); renderAll(); }
+  else await deleteDoc(doc(db, "portfolios", PID, "notes", id));
+}
 async function addMember({ name, userVal, pass, color }) {
   if (IS_DEMO) { const uid = "u_" + Date.now(); state.usersMap[uid] = { uid, name, email: normEmail(userVal), color }; saveDemo(); renderSettings(); return toast("✅ Agregado"); }
   try {
@@ -97,7 +113,7 @@ async function addMember({ name, userVal, pass, color }) {
   } catch (e) { toast("❌ " + e.message); }
 }
 
-const ctxObj = { state, saveTx, deleteTx, saveSched, deleteSched, addSim, deleteSim, realizeSim, clearSim, saveConfig, addMember, toast, refreshCharts: () => renderChartsTab(state) };
+const ctxObj = { state, saveTx, deleteTx, saveSched, deleteSched, addSim, deleteSim, realizeSim, clearSim, addNote, markNoteOk, deleteNote, saveConfig, addMember, toast, refreshCharts: () => renderChartsTab(state) };
 initModals(ctxObj);
 
 if (!IS_DEMO) {
@@ -145,6 +161,7 @@ async function startCloud(fbUser) {
   onSnapshot(query(collection(db, "portfolios", PID, "movements"), orderBy("timestamp", "asc")), s => { state.movements = s.docs.map(d => ({ id: d.id, ...d.data() })); renderAll(); });
   onSnapshot(collection(db, "portfolios", PID, "scheduled"), s => { state.scheduled = s.docs.map(d => ({ id: d.id, ...d.data() })); renderAll(); });
   onSnapshot(collection(db, "portfolios", PID, "simulated"), s => { state.simulated = s.docs.map(d => ({ id: d.id, ...d.data() })); renderAll(); });
+  onSnapshot(collection(db, "portfolios", PID, "notes"), s => { state.notes = s.docs.map(d => ({ id: d.id, ...d.data() })); renderAll(); });
   showApp();
 }
 
@@ -156,9 +173,12 @@ function startDemo(name = "Esposo") {
     const now = Date.now(), day = 86400000, d3 = new Date(now + 3 * day), p = n => String(n).padStart(2, "0");
     state.initialCapital = 2500; state.stopLossLimit = 1800;
     state.usersMap = { u1: { uid: "u1", name: "Él", color: "#38bdf8" }, u2: { uid: "u2", name: "Ella", color: "#ec4899" } };
-    state.movements = [{ id: "m1", type: "expense", amount: 120, catId: "servicios", desc: "Luz", timestamp: now - day, userId: "u1", userName: "Él", userColor: "#38bdf8" }];
+    state.movements = [
+      { id: "m1", type: "expense", amount: 120, catId: "servicios", desc: "Luz", timestamp: now - day, userId: "u1", userName: "Él", userColor: "#38bdf8" },
+      { id: "m2", type: "expense", amount: 25, catId: "comida", desc: "Menú", timestamp: now, userId: "u2", userName: "Ella", userColor: "#ec4899" }
+    ];
     state.scheduled = [{ id: "s1", kind: "pay", title: "Internet", amount: 89, dueDate: `${d3.getFullYear()}-${p(d3.getMonth()+1)}-${p(d3.getDate())}`, catId: "servicios", freq: "monthly", active: true }];
-    state.simulated = []; saveDemo();
+    state.simulated = []; state.notes = []; saveDemo();
   }
   state.user = state.usersMap.u1 || { uid: "u1", name, color: "#38bdf8" };
   $("active-user-name").textContent = state.user.name; showApp();
@@ -166,7 +186,7 @@ function startDemo(name = "Esposo") {
 
 function renderAll() {
   if (!state.user) return;
-  renderScheduledUI(state, ctxObj); renderChartsTab(state); renderDonutTab(state, openCategoryLedger);
+  renderScheduledUI(state, ctxObj); renderNotesUI(state, ctxObj); renderChartsTab(state); renderDonutTab(state, openCategoryLedger);
   renderRecords(); renderSettings(); renderSimModal(); renderProjectionPanel($("rec-proj-summary"), $("rec-proj-list"));
 }
 
@@ -192,9 +212,9 @@ function renderRecords() {
 
   const byDay = {}; list.forEach(m => { const k = dayKey(m.timestamp); (byDay[k] = byDay[k] || []).push(m); });
   const box = $("history-list"); box.innerHTML = Object.keys(byDay).length ? "" : `<div style="text-align:center;color:var(--muted);padding:20px;font-size:13px;">Sin registros en este periodo</div>`;
-  Object.entries(byDay).forEach(([dk, items]) => {
+  Object.entries(byDay).forEach(([dk, items], idx) => {
     const dExp = items.filter(x => x.type === "expense").reduce((s, x) => s + Number(x.amount), 0), dInc = items.filter(x => x.type === "income").reduce((s, x) => s + Number(x.amount), 0);
-    const g = document.createElement("div"); g.className = "day-group";
+    const g = document.createElement("div"); g.className = idx % 2 === 1 ? "day-group alt" : "day-group";
     g.innerHTML = `<div class="day-header"><span>📅 ${prettyDayLabel(dk)} (${dk.split("-").reverse().slice(0,2).join("/")})</span><span class="tabular" style="font-size:11px;">${dInc?`<span style="color:var(--green-bright);">+${fmtS(dInc)}</span> `:""}${dExp?`<span style="color:var(--red);">-${fmtS(dExp)}</span>`:""}</span></div>`;
     items.forEach(m => {
       const c = state.categories.find(x => x.id === m.catId) || { emoji: "📦", name: "Otros" }, el = document.createElement("div"); el.className = "tx-item";
@@ -237,6 +257,7 @@ const switchRecSub = sub => {
 
 document.querySelectorAll(".nav-item").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
 $("btn-top-sched").onclick = () => { switchTab("records"); switchRecSub("sched"); };
+$("btn-top-notes").onclick = () => openNotesModal(state, ctxObj);
 $("rec-sub-daily").onclick = () => switchRecSub("daily"); $("rec-sub-sched").onclick = () => switchRecSub("sched"); $("rec-sub-proj").onclick = () => switchRecSub("proj");
 $("btn-new-sched").onclick = () => openSchedModal(null, state, ctxObj);
 $("btn-rec-open-sim").onclick = () => $("btn-open-sim").click(); $("btn-rec-clear-sim").onclick = () => clearSim();
