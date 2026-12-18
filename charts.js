@@ -1,6 +1,6 @@
 import { renderCapitalReport } from './report.js';
 import { getPendingMonthBills } from './sched.js';
-import { fmtS, dayKey, formatCrosshairLabel, baseOpts, applyChartRange, applyPipGrid } from './fullscreen.js';
+import { fmtS, dayKey, toDayKeyFromChart, formatCrosshairLabel, baseOpts, applyChartRange, applyPipGrid } from './fullscreen.js';
 
 export { fmtS, dayKey };
 export const MACRO_GROUPS = { diario: { name: "Día a día", color: "#38bdf8" }, principal: { name: "Gastos Principales", color: "#f59e0b" }, secundario: { name: "Gastos Secundarios", color: "#a855f7" }, ingreso: { name: "Ingresos", color: "#00e676" } };
@@ -91,7 +91,6 @@ export function computeMonthProjection(state, curBal) {
   return { projPts, projectedEndBal: bal, autoItems, autoTotal, simNet, projLblMap };
 }
 
-// 3 cajitas en orden: 1. Proyección + Prog. | 2. Con Programados | 3. Sin Programados
 export function renderStopLoss3Cards(el, state, curBal, horizon, mStartBal) {
   if (!el) return;
   if (horizon === null || horizon === undefined || isNaN(horizon)) { el.innerHTML = ""; return; }
@@ -118,10 +117,11 @@ export function renderStopLoss3Cards(el, state, curBal, horizon, mStartBal) {
 
 const $ = id => document.getElementById(id);
 const dailyInfoMap = {};
-let mainChart, mainSeries, projSeries, trendChart, fsChart, mainPL = [], slLine = null;
+let mainChart, mainSeries, projSeries, trendChart, fsChart, mainPL = [], slLine = null, onDayTapCb = null;
 let lastEqPts = [], lastProjPts = [], lastMarkers = [], lastTrendSeries = [], currentHorizon = null, projBounds = null;
 
-export function initCharts() {
+export function initCharts(onDayTap) {
+  if (onDayTap) onDayTapCb = onDayTap;
   if (mainChart || typeof LightweightCharts === "undefined") return;
   mainChart = LightweightCharts.createChart($("tv-main-chart"), baseOpts($("tv-main-chart").clientWidth, 310, false, dailyInfoMap));
   mainSeries = mainChart.addAreaSeries({
@@ -138,9 +138,10 @@ export function initCharts() {
   projSeries = mainChart.addLineSeries({ color: "#f59e0b", lineWidth: 2, lineStyle: 2, title: "Proyección", lastValueVisible: true, priceLineVisible: false });
   mainChart.subscribeCrosshairMove(p => {
     const v = p.time && p.seriesData ? (p.seriesData.get(mainSeries) || p.seriesData.get(projSeries)) : null;
-    $("crosshair-date").textContent = p.time ? formatCrosshairLabel(p.time, dailyInfoMap) : "Desliza para ver el día";
+    $("crosshair-date").textContent = p.time ? formatCrosshairLabel(p.time, dailyInfoMap) : "Desliza o toca un día";
     $("crosshair-val").textContent = v ? fmtS(v.value) : "--";
   });
+  mainChart.subscribeClick(p => { if (p.time && onDayTapCb) onDayTapCb(toDayKeyFromChart(p.time)); });
   trendChart = LightweightCharts.createChart($("tv-trend-chart"), baseOpts($("tv-trend-chart").clientWidth, 190, false, dailyInfoMap));
   const closeFs = $("btn-close-fs"); if (closeFs) closeFs.onclick = () => { $("modal-fs-chart").classList.add("hidden"); if (fsChart) { fsChart.remove(); fsChart = null; } };
   window.addEventListener("resize", () => {
@@ -277,7 +278,7 @@ export function renderChartsTab(state) {
 export function openFullscreenChart(mode, state) {
   $("modal-fs-chart").classList.remove("hidden");
   $("fs-chart-title").textContent = mode === "main" ? "📈 Capital y Proyección" : "📉 Tendencias";
-  $("fs-date-lbl").textContent = "Desliza sobre la línea"; $("fs-val-lbl").textContent = "--";
+  $("fs-date-lbl").textContent = "Desliza o toca un día"; $("fs-val-lbl").textContent = "--";
   const box = $("fs-chart-box"); box.innerHTML = "";
   requestAnimationFrame(() => {
     fsChart = LightweightCharts.createChart(box, baseOpts(box.clientWidth, box.clientHeight || 400, true, dailyInfoMap));
@@ -293,9 +294,10 @@ export function openFullscreenChart(mode, state) {
       applyPipGrid(fsChart, mainS, [], lastEqPts, state.pipStep, currentHorizon, projBounds);
       fsChart.subscribeCrosshairMove(p => {
         const v = p.time && p.seriesData ? (p.seriesData.get(mainS) || (projS && p.seriesData.get(projS))) : null;
-        $("fs-date-lbl").textContent = p.time ? formatCrosshairLabel(p.time, dailyInfoMap) : "Desliza sobre la línea";
+        $("fs-date-lbl").textContent = p.time ? formatCrosshairLabel(p.time, dailyInfoMap) : "Desliza o toca un día";
         $("fs-val-lbl").textContent = v ? fmtS(v.value) : "--";
       });
+      fsChart.subscribeClick(p => { if (p.time && onDayTapCb) onDayTapCb(toDayKeyFromChart(p.time)); });
       applyChartRange(fsChart, state.chartTf, getPeriodRanges("month", 0).start, lastProjPts.length > 0);
     } else {
       lastTrendSeries.forEach(item => fsChart.addLineSeries({ color: item.color, lineWidth: 2, title: item.name, lastValueVisible: true }).setData(item.data));
