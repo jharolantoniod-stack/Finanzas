@@ -97,13 +97,11 @@ export function renderStopLoss3Cards(el, state, curBal, horizon, mStartBal) {
   const now = new Date(), daysLeft = Math.max(1, new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1);
   const pendBills = getPendingMonthBills(state);
   const simNet = (state.simulated || []).reduce((a, s) => a + (s.type === "income" ? Number(s.amount) : -Number(s.amount)), 0);
-
   const items = [
     { lbl: "🔮 Proy.+Prog.", val: curBal - pendBills + simNet },
     { lbl: "📅 Con Prog.", val: curBal - pendBills },
     { lbl: "💵 Sin Prog.", val: curBal }
   ];
-
   el.innerHTML = items.map(it => {
     const margin = it.val - horizon, daily = margin / daysLeft;
     let col = "var(--green-bright)", dayTxt = `${fmtS(daily)}/d`, subTxt = `+${fmtS(margin)} (${daysLeft}d)`;
@@ -206,19 +204,19 @@ export function renderChartsTab(state) {
   currentHorizon = hasH ? Number(state.stopLossLimit) : null;
   const fill = $("sl-progress");
 
-  if (!hasH) { $("sl-subtext").textContent = "Sin horizonte fijado (toca ⚙️ Fijar)"; $("sl-daily-left").innerHTML = ""; fill.style.width = "0%"; $("main-chart-card").style.borderColor = "var(--border)"; }
+  if (!hasH) { $("sl-subtext").textContent = "Sin límite fijado (toca ⚙️ Fijar)"; $("sl-daily-left").innerHTML = ""; fill.style.width = "0%"; $("main-chart-card").style.borderColor = "var(--border)"; }
   else {
     const diff = curBal - currentHorizon, isRec = currentHorizon > mStartBal;
     if (diff > 0) {
-      $("sl-subtext").innerHTML = `Horizonte: <strong style="color:#fff;">${fmtS(currentHorizon)}</strong> · Colchón hoy: <strong style="color:var(--green-bright);">+${fmtS(diff)}</strong>`;
+      $("sl-subtext").innerHTML = `Límite: <strong style="color:#fff;">${fmtS(currentHorizon)}</strong> · Colchón hoy: <strong style="color:var(--green-bright);">+${fmtS(diff)}</strong>`;
       const pct = mStartBal > currentHorizon ? Math.min(100, Math.max(0, ((mStartBal - curBal) / Math.max(1, mStartBal - currentHorizon)) * 100)) : 0;
       fill.style.width = `${pct}%`; fill.style.background = pct >= 80 ? "var(--amber)" : "var(--green)"; $("main-chart-card").style.borderColor = "var(--border)";
     } else if (isRec) {
       const rp = Math.min(100, Math.max(0, ((curBal - mStartBal) / Math.max(1, currentHorizon - mStartBal)) * 100));
-      $("sl-subtext").innerHTML = `Meta horizonte: <strong style="color:#fff;">${fmtS(currentHorizon)}</strong> · Avance: ${rp.toFixed(0)}%`;
+      $("sl-subtext").innerHTML = `Meta límite: <strong style="color:#fff;">${fmtS(currentHorizon)}</strong> · Avance: ${rp.toFixed(0)}%`;
       fill.style.width = `${rp}%`; fill.style.background = "var(--cyan)"; $("main-chart-card").style.borderColor = "var(--border)";
     } else {
-      $("sl-subtext").innerHTML = `Horizonte: <strong style="color:#fff;">${fmtS(currentHorizon)}</strong> · Pasado por <strong style="color:var(--red);">${fmtS(Math.abs(diff))}</strong>`;
+      $("sl-subtext").innerHTML = `Límite: <strong style="color:#fff;">${fmtS(currentHorizon)}</strong> · Pasado por <strong style="color:var(--red);">${fmtS(Math.abs(diff))}</strong>`;
       fill.style.width = "100%"; fill.style.background = "var(--red)"; $("main-chart-card").style.borderColor = "var(--red)";
     }
     renderStopLoss3Cards($("sl-daily-left"), state, curBal, currentHorizon, mStartBal);
@@ -238,7 +236,7 @@ export function renderChartsTab(state) {
   if (mainSeries) {
     mainSeries.applyOptions({ lineColor: curBal >= startBal ? "#089981" : "#f23645", topColor: curBal >= startBal ? "rgba(8,153,129,0.35)" : "rgba(242,54,69,0.35)" });
     if (slLine) { mainSeries.removePriceLine(slLine); slLine = null; }
-    if (currentHorizon !== null) slLine = mainSeries.createPriceLine({ price: currentHorizon, color: "#f23645", lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: `HORIZONTE ${fmtS(currentHorizon)}` });
+    if (currentHorizon !== null) slLine = mainSeries.createPriceLine({ price: currentHorizon, color: "#f23645", lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: `LÍMITE ${fmtS(currentHorizon)}` });
     mainSeries.setData(eqPts); mainSeries.setMarkers(lastMarkers);
     if (projSeries) projSeries.setData(lastProjPts);
     applyPipGrid(mainChart, mainSeries, mainPL, eqPts, state.pipStep, currentHorizon, projBounds);
@@ -288,7 +286,7 @@ export function openFullscreenChart(mode, state) {
         lineColor: "#089981", topColor: "rgba(8,153,129,0.35)", bottomColor: "rgba(8,153,129,0.02)", lineWidth: 2, title: "Capital", lastValueVisible: true,
         autoscaleInfoProvider: orig => { const r = orig(); if (r) { if (currentHorizon !== null) { r.priceRange.minValue = Math.min(r.priceRange.minValue, currentHorizon - 50); r.priceRange.maxValue = Math.max(r.priceRange.maxValue, currentHorizon + 50); } if (projBounds) { r.priceRange.minValue = Math.min(r.priceRange.minValue, projBounds.min - 40); r.priceRange.maxValue = Math.max(r.priceRange.maxValue, projBounds.max + 40); } } return r; }
       });
-      if (currentHorizon !== null) mainS.createPriceLine({ price: currentHorizon, color: "#f23645", lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: "HORIZONTE" });
+      if (currentHorizon !== null) mainS.createPriceLine({ price: currentHorizon, color: "#f23645", lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: "LÍMITE" });
       mainS.setData(lastEqPts); mainS.setMarkers(lastMarkers);
       if (lastProjPts.length) { projS = fsChart.addLineSeries({ color: "#f59e0b", lineWidth: 2, lineStyle: 2, title: "Proyección", lastValueVisible: true }); projS.setData(lastProjPts); }
       applyPipGrid(fsChart, mainS, [], lastEqPts, state.pipStep, currentHorizon, projBounds);
