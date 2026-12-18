@@ -6,7 +6,7 @@ import { injectModals } from './templates.js';
 import { MACRO_GROUPS, fmtS, fmtTime, dayKey, prettyDayLabel, getPeriodRanges, initCharts, renderChartsTab, openFullscreenChart } from './charts.js';
 import { renderDonutTab } from './donuts.js';
 import { renderScheduledUI, openSchedModal } from './sched.js';
-import { initModals, openTxModal, openCategoryLedger, openCatModal, showExcel, renderSimModal, renderProjectionPanel } from './modals.js';
+import { initModals, openTxModal, openCategoryLedger, openDayLedger, openCatModal, showExcel, renderSimModal, renderProjectionPanel } from './modals.js';
 import { openCalendar } from './calendar.js';
 
 injectModals();
@@ -43,7 +43,7 @@ const state = {
 };
 
 function showLogin() { $("login-screen").classList.remove("hidden"); $("app-shell").classList.add("hidden"); }
-function showApp() { $("login-screen").classList.add("hidden"); $("app-shell").classList.remove("hidden"); initCharts(); renderAll(); }
+function showApp() { $("login-screen").classList.add("hidden"); $("app-shell").classList.remove("hidden"); initCharts(openDayLedger); renderAll(); }
 function saveDemo() { if (IS_DEMO) localStorage.setItem("fv_demo_data", JSON.stringify({ initialCapital: state.initialCapital, stopLossLimit: state.stopLossLimit, quickAmounts: state.quickAmounts, categories: state.categories, movements: state.movements, scheduled: state.scheduled, simulated: state.simulated, usersMap: state.usersMap })); }
 
 async function saveConfig() {
