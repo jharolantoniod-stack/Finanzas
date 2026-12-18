@@ -6,22 +6,32 @@ export function injectModals() {
 <div id="modal-manual" class="modal-backdrop hidden"><div class="modal-sheet">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><div style="font-size:16px;font-weight:800;">📖 Manual Rápido de Uso</div><button class="btn btn-ghost btn-sm" id="btn-close-manual">✕</button></div>
   <details class="manual-item" open><summary>1. ⚡ Registrar rápido (+) y botones frecuentes</summary><p>Toca <strong>+</strong>, digita el monto (o usa los 4 botones rápidos), elige tu emoji y toca <strong>✔ Guardar</strong> arriba sin cerrar el teclado. Cambia los 4 montos rápidos y categorías en <strong>Ajustes</strong>.</p></details>
-  <details class="manual-item"><summary>2. 📈 Gráfico diario, Auto/Días y 3 Límites Diarios</summary><p>Cada punto muestra el cierre del día (Dom, Lun, Ayer, Hoy...). Debajo del gráfico ves tus 3 topes diarios en orden: <strong>Proy.+Prog.</strong>, <strong>Con Prog.</strong> y <strong>Sin Prog.</strong>, y al fijar tu Stop Loss ves cómo cambian en vivo.</p></details>
+  <details class="manual-item"><summary>2. 📈 Gráfico diario, Límite Stop Loss y 3 topes</summary><p>Cada punto muestra el cierre del día (Dom, Lun, Ayer, Hoy...). Toca cualquier día de la curva para ver sus gastos exactos con flechas ◀ ▶. Debajo ves tus 3 límites diarios: <strong>Proy.+Prog.</strong>, <strong>Con Prog.</strong> y <strong>Sin Prog.</strong></p></details>
   <details class="manual-item"><summary>3. 🔮 Proyección Mensual y botón ✅ Realizar</summary><p>Extrae tus Pagos Programados del mes y suma tus simulados en <strong>🔮 Simular</strong>. Puedes ocultar la línea ámbar con <strong>👁️ Proy.</strong>, pasar un simulado a real tocando <strong>✅</strong>, o borrar todo con <strong>🗑️ Limpiar</strong>.</p></details>
-  <details class="manual-item"><summary>4. 📅 Pagos (Ámbar/Rojo) y Eventos (Verde)</summary><p>En <strong>📅 Agenda</strong> anotas recibos (avisan 3 días antes en ámbar y rojo si vencen; al marcar <strong>✅ Pagado</strong> se registran solos) y eventos como cumpleaños o salidas (avisan en <strong>verde 🟢</strong>). Puedes enviar cualquiera a Google Calendar.</p></details>
-  <details class="manual-item"><summary>5. 🍩 3 Donas, Meses anteriores y Excel / WhatsApp</summary><p>En <strong>Porcentajes</strong> alterna entre <em>Solo Gastos</em>, <em>Todo el Mes</em> y <em>Según Ingresos</em>. En <strong>Registros</strong> navega <em>Por Día</em> o <em>Por Semana</em> con las flechas y exporta en 1 toque a <strong>Excel</strong> o <strong>WhatsApp</strong>.</p></details>
+  <details class="manual-item"><summary>4. 📅 Pagos, Eventos y 💬 Notas entre usuarios</summary><p>En <strong>📅 Agenda</strong> anotas recibos (ámbar/rojo) y eventos (verde 🟢). Con <strong>💬 Notas</strong> puedes dejarle preguntas o recados a un usuario específico: al tocar <strong>👍 OK</strong> te aparecerá como <strong>✅ Leído</strong>.</p></details>
+  <details class="manual-item"><summary>5. 🍩 3 Donas, Meses anteriores y Excel / WhatsApp</summary><p>En <strong>Porcentajes</strong> alterna entre <em>Solo Gastos</em>, <em>Todo el Mes</em> y <em>Según Ingresos</em>. En <strong>Registros</strong> cada día tiene su color agrupado y exportas en 1 toque a <strong>Excel</strong> o <strong>WhatsApp</strong>.</p></details>
   <details class="manual-item"><summary>6. 📱 Instalar en Celular y Laptop / PC</summary><p>En Android/iPhone: abre el link en Chrome/Safari y toca <em>Agregar a pantalla de inicio</em>. En Laptop/PC: abre el mismo link en Chrome/Edge con tu usuario y clave.</p></details>
 </div></div>
 
+<div id="modal-notes" class="modal-backdrop hidden"><div class="modal-sheet">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;"><div style="font-size:16px;font-weight:800;">💬 Notas y Preguntas</div><button class="btn btn-ghost btn-sm" id="btn-close-notes">✕</button></div>
+  <div style="display:grid;grid-template-columns:115px 1fr;gap:7px;margin-bottom:7px;">
+    <select id="note-to"></select>
+    <input id="note-text" type="text" placeholder="Escribe una nota o pregunta..." maxlength="160" />
+  </div>
+  <button id="btn-send-note" class="btn btn-primary" style="width:100%;margin-bottom:12px;">Enviar Nota</button>
+  <div id="notes-list"></div>
+</div></div>
+
 <div id="modal-sl" class="modal-backdrop hidden"><div class="modal-sheet">
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;"><div style="font-size:16px;font-weight:800;">🛑 Horizonte Stop Loss</div><button class="btn btn-ghost btn-sm" id="btn-close-sl">✕</button></div>
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;"><div style="font-size:16px;font-weight:800;">🛑 Límite Stop Loss</div><button class="btn btn-ghost btn-sm" id="btn-close-sl">✕</button></div>
   <div style="background:#0b0e14;border:1px solid var(--border);border-radius:10px;padding:9px 11px;font-size:12px;margin-bottom:10px;display:flex;justify-content:space-between;"><span>Cierre mes ant.: <strong id="sl-prev-close" class="tabular">S/ 0</strong></span><span>Hoy: <strong id="sl-cur-bal" class="tabular">S/ 0</strong></span></div>
   <div class="seg-bar" style="margin-bottom:8px;"><button type="button" class="seg-btn active" id="sl-dir-down" style="background:var(--red);color:#fff;">▼ Abajo (-)</button><button type="button" class="seg-btn" id="sl-dir-up">▲ Arriba (+)</button></div>
   <div style="margin-bottom:8px;"><label style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px;">¿Por cuánto?</label><input id="sl-delta" type="number" inputmode="decimal" step="10" placeholder="Ej. 500" /></div>
-  <div style="margin-bottom:10px;"><label style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px;">Horizonte exacto en el gráfico (S/)</label><input id="sl-direct-limit" type="number" step="10" style="font-size:21px;font-weight:800;text-align:center;color:var(--red);" /></div>
-  <div style="font-size:11px;color:var(--muted);margin-bottom:4px;">Vista previa de tu gasto diario permitido con este horizonte:</div>
+  <div style="margin-bottom:10px;"><label style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px;">Límite exacto en el gráfico (S/)</label><input id="sl-direct-limit" type="number" step="10" style="font-size:21px;font-weight:800;text-align:center;color:var(--red);" /></div>
+  <div style="font-size:11px;color:var(--muted);margin-bottom:4px;">Vista previa de tu gasto diario permitido con este límite:</div>
   <div id="sl-modal-3cards" class="sl-3grid" style="margin-bottom:12px;"></div>
-  <button id="btn-save-sl" class="btn btn-red" style="width:100%;">Marcar Horizonte</button>
+  <button id="btn-save-sl" class="btn btn-red" style="width:100%;">Marcar Límite</button>
 </div></div>
 
 <div id="modal-sched" class="modal-backdrop hidden"><div class="modal-sheet">
@@ -38,7 +48,14 @@ export function injectModals() {
 </div></div>
 
 <div id="modal-cat-ledger" class="modal-backdrop hidden"><div class="modal-sheet">
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><div id="ledger-title" style="font-size:16px;font-weight:800;"></div><button class="btn btn-ghost btn-sm" id="btn-close-ledger">✕</button></div>
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px;">
+    <div style="display:flex;align-items:center;gap:6px;">
+      <button id="btn-ledger-prev" class="btn btn-ghost btn-sm hidden">◀</button>
+      <div id="ledger-title" style="font-size:15px;font-weight:800;"></div>
+      <button id="btn-ledger-next" class="btn btn-ghost btn-sm hidden">▶</button>
+    </div>
+    <button class="btn btn-ghost btn-sm" id="btn-close-ledger">✕</button>
+  </div>
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><span id="ledger-total" class="tabular" style="font-size:14px;font-weight:700;color:var(--cyan);"></span><button id="btn-copy-cat-excel" class="btn btn-green btn-sm">📋 Excel</button></div>
   <div id="ledger-list"></div>
 </div></div>
@@ -68,7 +85,7 @@ export function injectModals() {
 
 <div id="modal-fs-chart" class="fs-overlay hidden">
   <div class="fs-bar"><strong id="fs-chart-title" style="font-size:13.5px;">📈 Pantalla Completa</strong><div style="display:flex;gap:5px;align-items:center;"><button class="pip-btn" data-fsz="days">Días</button><button class="pip-btn" data-fsz="real">Hasta Hoy</button><button class="pip-btn active" data-fsz="all">Mes/Proy.</button><button id="btn-close-fs" class="btn btn-red btn-sm">✕</button></div></div>
-  <div id="fs-readout" style="padding:5px 12px;font-size:11.5px;color:var(--cyan);background:#0b0e14;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;"><span id="fs-date-lbl">Desliza sobre la línea</span><strong id="fs-val-lbl" class="tabular">--</strong></div>
+  <div id="fs-readout" style="padding:5px 12px;font-size:11.5px;color:var(--cyan);background:#0b0e14;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;"><span id="fs-date-lbl">Desliza o toca un día</span><strong id="fs-val-lbl" class="tabular">--</strong></div>
   <div id="fs-chart-box"></div>
 </div>`;
 }
