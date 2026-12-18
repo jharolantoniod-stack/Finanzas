@@ -48,21 +48,17 @@ export function initModals(appCtx) {
   };
   $("btn-clear-sim").onclick = async () => { await ctx.clearSim(); renderSimModal(); };
 
-  // Stop Loss + Vista Previa en Vivo de las 3 Cajitas
   const updateSlModalPreview = () => {
-    const { mStartBal, curBal } = getMonthCloseAndBalance(ctx.state);
-    const val = Number($("sl-direct-limit").value);
+    const { mStartBal, curBal } = getMonthCloseAndBalance(ctx.state), val = Number($("sl-direct-limit").value);
     renderStopLoss3Cards($("sl-modal-3cards"), ctx.state, curBal, isNaN(val) ? null : val, mStartBal);
   };
   const setSlDir = d => {
     slDir = d; $("sl-dir-down").style.cssText = d < 0 ? "background:var(--red);color:#fff;" : ""; $("sl-dir-up").style.cssText = d > 0 ? "background:var(--green);color:#fff;" : "";
     const { mStartBal } = getMonthCloseAndBalance(ctx.state), delta = Math.abs(Number($("sl-delta").value || 0));
-    $("sl-direct-limit").value = (mStartBal + slDir * delta).toFixed(2);
-    updateSlModalPreview();
+    $("sl-direct-limit").value = (mStartBal + slDir * delta).toFixed(2); updateSlModalPreview();
   };
   $("sl-dir-down").onclick = () => setSlDir(-1); $("sl-dir-up").onclick = () => setSlDir(1);
-  $("sl-delta").oninput = () => setSlDir(slDir);
-  $("sl-direct-limit").oninput = updateSlModalPreview;
+  $("sl-delta").oninput = () => setSlDir(slDir); $("sl-direct-limit").oninput = updateSlModalPreview;
 
   $("btn-config-sl").onclick = () => {
     const { mStartBal, curBal } = getMonthCloseAndBalance(ctx.state);
@@ -109,6 +105,45 @@ export function initModals(appCtx) {
   };
 }
 
+export function openDayLedger(dk) {
+  if (!ctx || !dk) return;
+  const list = ctx.state.movements.filter(m => dayKey(m.timestamp) === dk).sort((a, b) => b.timestamp - a.timestamp);
+  const inc = list.filter(m => m.type === "income").reduce((s, m) => s + Number(m.amount), 0);
+  const exp = list.filter(m => m.type === "expense").reduce((s, m) => s + Number(m.amount), 0);
+  const [y, m, d] = dk.split("-").map(Number), titleDate = new Date(y, m - 1, d).toLocaleDateString("es-PE", { weekday: "short", day: "numeric", month: "short" });
+  const tag = dk === dayKey(Date.now()) ? "Hoy · " : dk === dayKey(Date.now() - 86400000) ? "Ayer · " : "";
+
+  $("ledger-title").textContent = `📅 ${tag}${titleDate}`;
+  $("ledger-total").innerHTML = `${inc > 0 ? `<span style="color:var(--green-bright);">+${fmtS(inc)}</span> ` : ""}<span style="color:var(--red);">-${fmtS(exp)}</span>`;
+
+  const w = $("ledger-list"); w.innerHTML = "";
+  list.forEach(mov => {
+    const c = ctx.state.categories.find(x => x.id === mov.catId) || { emoji: "📦", name: "Otros" };
+    const r = document.createElement("div"); r.className = "tx-item";
+    r.innerHTML = `<div style="display:flex;align-items:center;gap:9px;flex:1;min-width:0;"><div class="tx-emoji">${c.emoji}</div><div style="min-width:0;"><div style="font-size:13px;font-weight:700;">${c.name}${mov.desc ? ` · <span style="font-weight:400;color:var(--muted);">${mov.desc}</span>` : ""}</div><div style="font-size:11px;color:var(--muted);">${fmtTime(mov.timestamp)} · ${mov.userName || "Pareja"}</div></div></div><div class="tabular" style="font-weight:800;color:${mov.type === "income" ? "var(--green-bright)" : "var(--red)"};">${mov.type === "income" ? "+" : "-"}${fmtS(mov.amount)}</div>`;
+    r.onclick = () => { $("modal-cat-ledger").classList.add("hidden"); openTxModal(mov); };
+    w.appendChild(r);
+  });
+
+  const schedDay = (ctx.state.scheduled || []).filter(s => s.active !== false && s.dueDate === dk);
+  const simDay = (ctx.state.simulated || []).filter(s => s.date === dk);
+  schedDay.forEach(s => {
+    const r = document.createElement("div"); r.className = "tx-item"; r.style.borderColor = "rgba(56,189,248,0.4)";
+    r.innerHTML = `<div><div style="font-size:13px;font-weight:700;">📅 ${s.title}</div><div style="font-size:11px;color:var(--muted);">Programado</div></div><div class="tabular" style="font-weight:700;color:var(--cyan);">${Number(s.amount)>0?`-${fmtS(s.amount)}`:"Agenda"}</div>`;
+    w.appendChild(r);
+  });
+  simDay.forEach(s => {
+    const r = document.createElement("div"); r.className = "tx-item"; r.style.borderColor = "rgba(245,158,11,0.45)";
+    r.innerHTML = `<div><div style="font-size:13px;font-weight:700;">🔮 ${s.title}</div><div style="font-size:11px;color:var(--muted);">Simulado</div></div><div class="tabular" style="font-weight:700;color:var(--amber);">${s.type==="income"?"+":"-"}${fmtS(s.amount)}</div>`;
+    w.appendChild(r);
+  });
+  if (!list.length && !schedDay.length && !simDay.length) w.innerHTML = `<div style="text-align:center;color:var(--muted);padding:16px;font-size:12.5px;">Sin gastos ni ingresos registrados este día</div>`;
+
+  $("btn-copy-cat-excel").onclick = () => showExcel(buildExcel(list), `📋 ${titleDate}`);
+  $("modal-cat-ledger").style.zIndex = "100";
+  $("modal-cat-ledger").classList.remove("hidden");
+}
+
 export function renderProjectionPanel(sumEl, listEl) {
   if (!ctx || !sumEl || !listEl) return;
   const { curBal } = getMonthCloseAndBalance(ctx.state);
@@ -134,9 +169,7 @@ export function renderProjectionPanel(sumEl, listEl) {
     runningBal += item.type === "income" ? item.amount : -item.amount;
     const r = document.createElement("div"); r.className = "tx-item";
     r.style.borderColor = item.isAuto ? "rgba(56,189,248,0.28)" : "rgba(245,158,11,0.45)";
-    r.innerHTML = `
-      <div style="min-width:0;flex:1;"><div style="font-size:13px;font-weight:700;">${item.isAuto ? "📅" : "🔮"} ${item.title}</div><div style="font-size:11px;color:var(--muted);">${item.date.split("-").reverse().join("/")} · ${item.isAuto ? "Pago programado" : `Simulado (${item.userName||"Pareja"})`}</div><div style="font-size:11px;color:var(--cyan);margin-top:2px;" class="tabular">Saldo proyectado: <strong>${fmtS(runningBal)}</strong></div></div>
-      <div style="display:flex;align-items:center;gap:5px;"><span class="tabular" style="font-weight:800;font-size:13px;color:${item.type==="income"?"var(--green-bright)":"var(--red)"};">${item.type==="income"?"+":"-"}${fmtS(item.amount)}</span>${item.isAuto ? "" : `<button class="btn btn-green btn-sm btn-realize" title="Pasar a real">✅</button><button class="btn btn-ghost btn-sm btn-del-s" style="color:var(--red);">✕</button>`}</div>`;
+    r.innerHTML = `<div style="min-width:0;flex:1;"><div style="font-size:13px;font-weight:700;">${item.isAuto ? "📅" : "🔮"} ${item.title}</div><div style="font-size:11px;color:var(--muted);">${item.date.split("-").reverse().join("/")} · ${item.isAuto ? "Pago programado" : `Simulado (${item.userName||"Pareja"})`}</div><div style="font-size:11px;color:var(--cyan);margin-top:2px;" class="tabular">Saldo proyectado: <strong>${fmtS(runningBal)}</strong></div></div><div style="display:flex;align-items:center;gap:5px;"><span class="tabular" style="font-weight:800;font-size:13px;color:${item.type==="income"?"var(--green-bright)":"var(--red)"};">${item.type==="income"?"+":"-"}${fmtS(item.amount)}</span>${item.isAuto ? "" : `<button class="btn btn-green btn-sm btn-realize" title="Pasar a real">✅</button><button class="btn btn-ghost btn-sm btn-del-s" style="color:var(--red);">✕</button>`}</div>`;
     if (!item.isAuto) { r.querySelector(".btn-realize").onclick = () => ctx.realizeSim(item); r.querySelector(".btn-del-s").onclick = () => ctx.deleteSim(item.id); }
     listEl.appendChild(r);
   });
@@ -170,7 +203,7 @@ export function openTxModal(ex = null) {
   $("tx-modal-title").textContent = ex ? "Editar Registro" : "Anotar Movimiento";
   $("btn-delete-tx").classList.toggle("hidden", !ex); $("btn-repeat-tx").classList.toggle("hidden", !ex);
   $("tx-desc").value = ex ? (ex.desc || "") : ""; $("tx-time").value = fmtTime(ts); $("direct-amount").value = ex ? ex.amount : "";
-  updateDateBtn(); renderQuickAmounts(); setTxType(txType); $("modal-tx").classList.remove("hidden");
+  updateDateBtn(); renderQuickAmounts(); setTxType(txType); $("modal-tx").style.zIndex = "101"; $("modal-tx").classList.remove("hidden");
   if (!ex) setTimeout(() => $("direct-amount").focus(), 100);
 }
 export function openCatModal(cat = null) {
@@ -185,7 +218,7 @@ function buildExcel(movs) {
     return `${fmtDate(m.timestamp)}\t${fmtTime(m.timestamp)}\t${c.emoji} ${c.name}\t${MACRO_GROUPS[c.group]?.name||c.group}\t${m.type==="income"?"Ingreso":"Gasto"}\t${(m.desc||"-").replace(/\t|\n/g," ")}\t${Number(m.amount).toFixed(2)}\t${m.userName||"Pareja"}`;
   })].join("\n");
 }
-export function showExcel(txt, title = "📋 Texto") { $("excel-modal-title").textContent = title; $("excel-textarea").value = txt; $("modal-excel").classList.remove("hidden"); }
+export function showExcel(txt, title = "📋 Texto") { $("excel-modal-title").textContent = title; $("excel-textarea").value = txt; $("modal-excel").style.zIndex = "102"; $("modal-excel").classList.remove("hidden"); }
 export function openCategoryLedger(catId) {
   const c = ctx.state.categories.find(x => x.id === catId) || { emoji: "📦", name: "Otros" }, { start, end } = getPeriodRanges(ctx.state.timeframe, ctx.state.periodOffset);
   const list = ctx.state.movements.filter(m => m.catId === catId && m.timestamp >= start && m.timestamp <= end).sort((a,b) => b.timestamp - a.timestamp);
@@ -196,5 +229,5 @@ export function openCategoryLedger(catId) {
     r.innerHTML = `<div><div style="font-size:13px;font-weight:700;">${m.desc||c.name}</div><div style="font-size:11px;color:var(--muted);">${fmtDate(m.timestamp)} ${fmtTime(m.timestamp)} · ${m.userName||"Pareja"}</div></div><div class="tabular" style="font-weight:800;color:${m.type==="income"?"var(--green-bright)":"var(--red)"};">${m.type==="income"?"+":"-"}${fmtS(m.amount)}</div>`;
     r.onclick = () => { $("modal-cat-ledger").classList.add("hidden"); openTxModal(m); }; w.appendChild(r);
   });
-  $("btn-copy-cat-excel").onclick = () => showExcel(buildExcel(list), `📋 ${c.name} (Excel)`); $("modal-cat-ledger").classList.remove("hidden");
+  $("btn-copy-cat-excel").onclick = () => showExcel(buildExcel(list), `📋 ${c.name} (Excel)`); $("modal-cat-ledger").style.zIndex = "100"; $("modal-cat-ledger").classList.remove("hidden");
 }
