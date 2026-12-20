@@ -4,11 +4,12 @@ const pad = n => String(n).padStart(2, "0");
 let viewYear, viewMonth, selectedDateStr, onPickCb;
 
 export function openCalendar(initialDateStr, cb) {
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   selectedDateStr = initialDateStr || `${new Date().getFullYear()}-${pad(new Date().getMonth()+1)}-${pad(new Date().getDate())}`;
   const [y, m] = selectedDateStr.split("-").map(Number);
   viewYear = y; viewMonth = m - 1; onPickCb = cb;
   renderCal();
-  $("modal-calendar").style.zIndex = "120";
+  $("modal-calendar").style.zIndex = "999";
   $("modal-calendar").classList.remove("hidden");
 }
 
