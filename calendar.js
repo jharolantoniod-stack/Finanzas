@@ -8,6 +8,7 @@ export function openCalendar(initialDateStr, cb) {
   const [y, m] = selectedDateStr.split("-").map(Number);
   viewYear = y; viewMonth = m - 1; onPickCb = cb;
   renderCal();
+  $("modal-calendar").style.zIndex = "120";
   $("modal-calendar").classList.remove("hidden");
 }
 
