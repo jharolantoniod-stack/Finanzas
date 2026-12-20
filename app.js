@@ -9,11 +9,12 @@ import { renderScheduledUI, openSchedModal } from './sched.js';
 import { renderNotesUI, openNotesModal } from './notes.js';
 import { initModals, openTxModal, openCategoryLedger, openDayLedger, openCatModal, showExcel, renderSimModal, renderProjectionPanel } from './modals.js';
 import { openCalendar } from './calendar.js';
+import { sendTg, notifyTgOthers } from './tg.js';
 
 injectModals();
 
 const IS_DEMO = !firebaseConfig.apiKey || firebaseConfig.apiKey === "PEGAR_AQUI_TU_API_KEY";
-const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000, PID = "shared_main";
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000, PID = "shared_main", APP_LINK = "https://jharolantoniod-stack.github.io/Finanzas/";
 const DEFAULT_CATS = [
   { id: "comida", emoji: "🍽️", name: "Comida", group: "diario", type: "expense", color: "#38bdf8" },
   { id: "pasajes", emoji: "🚌", name: "Pasajes", group: "diario", type: "expense", color: "#06b6d4" },
@@ -39,20 +40,24 @@ const state = {
   pipStep: "auto", trendMode: "groups", distMode: "cats", donutMode: "exp", showProjection: true, includeSchedInProj: true,
   activeTrendFilters: new Set(["diario", "principal", "secundario"]),
   initialCapital: 0, stopLossLimit: null, quickAmounts: [2.5, 10, 20, 50],
-  categories: [...DEFAULT_CATS], movements: [], scheduled: [], simulated: [], notes: []
+  tgToken: "", tgNotifyMovs: true, categories: [...DEFAULT_CATS], movements: [], scheduled: [], simulated: [], notes: []
 };
 
 function showLogin() { $("login-screen").classList.remove("hidden"); $("app-shell").classList.add("hidden"); }
 function showApp() { $("login-screen").classList.add("hidden"); $("app-shell").classList.remove("hidden"); initCharts(openDayLedger); renderAll(); }
-function saveDemo() { if (IS_DEMO) localStorage.setItem("fv_demo_data", JSON.stringify({ initialCapital: state.initialCapital, stopLossLimit: state.stopLossLimit, quickAmounts: state.quickAmounts, categories: state.categories, movements: state.movements, scheduled: state.scheduled, simulated: state.simulated, notes: state.notes, usersMap: state.usersMap })); }
+function saveDemo() { if (IS_DEMO) localStorage.setItem("fv_demo_data", JSON.stringify({ initialCapital: state.initialCapital, stopLossLimit: state.stopLossLimit, quickAmounts: state.quickAmounts, tgToken: state.tgToken, tgNotifyMovs: state.tgNotifyMovs, categories: state.categories, movements: state.movements, scheduled: state.scheduled, simulated: state.simulated, notes: state.notes, usersMap: state.usersMap })); }
 
 async function saveConfig() {
   if (IS_DEMO) { saveDemo(); return renderAll(); }
-  await setDoc(doc(db, "portfolios", PID, "meta", "config"), { initialCapital: state.initialCapital, stopLossLimit: state.stopLossLimit, quickAmounts: state.quickAmounts, categories: state.categories }, { merge: true });
+  await setDoc(doc(db, "portfolios", PID, "meta", "config"), { initialCapital: state.initialCapital, stopLossLimit: state.stopLossLimit, quickAmounts: state.quickAmounts, tgToken: state.tgToken, tgNotifyMovs: state.tgNotifyMovs, categories: state.categories }, { merge: true });
 }
 async function saveTx(payload, editingId) {
   if (IS_DEMO) { editingId ? Object.assign(state.movements.find(m => m.id === editingId), payload) : state.movements.push({ id: "m_" + Date.now(), ...payload }); saveDemo(); renderAll(); }
   else { editingId ? await updateDoc(doc(db, "portfolios", PID, "movements", editingId), payload) : await addDoc(collection(db, "portfolios", PID, "movements"), payload); }
+  if (!editingId && state.tgNotifyMovs !== false) {
+    const c = state.categories.find(x => x.id === payload.catId) || { emoji: "📦", name: "Otros" };
+    notifyTgOthers(state, `${payload.type === "income" ? "📈 Ingreso" : "📉 Gasto"} de ${state.user.name}:\n${c.emoji} ${c.name}: ${fmtS(payload.amount)}${payload.desc ? ` (${payload.desc})` : ""}`);
+  }
   toast("✅ Guardado");
 }
 async function deleteTx(id) {
@@ -92,12 +97,18 @@ async function addNote(toUid, toName, text) {
   const n = { fromUid: state.user.uid, fromName: state.user.name, fromColor: state.user.color || "#38bdf8", toUid, toName, text, timestamp: Date.now(), readAt: null, okByName: null };
   if (IS_DEMO) { state.notes.push({ id: "n_" + Date.now(), ...n }); saveDemo(); renderAll(); }
   else await addDoc(collection(db, "portfolios", PID, "notes"), n);
+  const msg = `💬 Nota de ${state.user.name}:\n"${text}"\n\n👉 Abrir app para dar OK:\n${APP_LINK}`;
+  if (toUid === "all") notifyTgOthers(state, msg);
+  else if (state.usersMap[toUid]?.tgChatId) sendTg(state.tgToken, state.usersMap[toUid].tgChatId, msg);
   toast("💬 Nota enviada");
 }
 async function markNoteOk(id) {
-  const upd = { readAt: Date.now(), okByName: state.user.name };
-  if (IS_DEMO) { const x = state.notes.find(n => n.id === id); if (x) Object.assign(x, upd); saveDemo(); renderAll(); }
+  const n = state.notes.find(x => x.id === id), upd = { readAt: Date.now(), okByName: state.user.name };
+  if (IS_DEMO) { if (n) Object.assign(n, upd); saveDemo(); renderAll(); }
   else await updateDoc(doc(db, "portfolios", PID, "notes", id), upd);
+  if (n && n.fromUid !== state.user.uid && state.usersMap[n.fromUid]?.tgChatId) {
+    sendTg(state.tgToken, state.usersMap[n.fromUid].tgChatId, `👍 ${state.user.name} tocó OK en tu nota:\n"${n.text}"`);
+  }
   toast("👍 Marcado como leído");
 }
 async function deleteNote(id) {
@@ -153,11 +164,13 @@ async function startCloud(fbUser) {
       if (d.initialCapital !== undefined) state.initialCapital = Number(d.initialCapital);
       if (d.stopLossLimit !== undefined) state.stopLossLimit = d.stopLossLimit === null ? null : Number(d.stopLossLimit);
       if (Array.isArray(d.quickAmounts) && d.quickAmounts.length === 4) state.quickAmounts = d.quickAmounts.map(Number);
+      if (d.tgToken !== undefined) state.tgToken = d.tgToken;
+      if (d.tgNotifyMovs !== undefined) state.tgNotifyMovs = d.tgNotifyMovs;
       if (Array.isArray(d.categories) && d.categories.length) state.categories = d.categories;
     } else setDoc(doc(db, "portfolios", PID, "meta", "config"), { initialCapital: state.initialCapital, stopLossLimit: state.stopLossLimit, quickAmounts: state.quickAmounts, categories: state.categories });
     renderAll();
   });
-  onSnapshot(collection(db, "portfolios", PID, "users"), s => { state.usersMap = {}; s.forEach(d => state.usersMap[d.id] = d.data()); renderAll(); });
+  onSnapshot(collection(db, "portfolios", PID, "users"), s => { state.usersMap = {}; s.forEach(d => { state.usersMap[d.id] = d.data(); if (d.id === state.user.uid) state.user = d.data(); }); renderAll(); });
   onSnapshot(query(collection(db, "portfolios", PID, "movements"), orderBy("timestamp", "asc")), s => { state.movements = s.docs.map(d => ({ id: d.id, ...d.data() })); renderAll(); });
   onSnapshot(collection(db, "portfolios", PID, "scheduled"), s => { state.scheduled = s.docs.map(d => ({ id: d.id, ...d.data() })); renderAll(); });
   onSnapshot(collection(db, "portfolios", PID, "simulated"), s => { state.simulated = s.docs.map(d => ({ id: d.id, ...d.data() })); renderAll(); });
@@ -173,10 +186,7 @@ function startDemo(name = "Esposo") {
     const now = Date.now(), day = 86400000, d3 = new Date(now + 3 * day), p = n => String(n).padStart(2, "0");
     state.initialCapital = 2500; state.stopLossLimit = 1800;
     state.usersMap = { u1: { uid: "u1", name: "Él", color: "#38bdf8" }, u2: { uid: "u2", name: "Ella", color: "#ec4899" } };
-    state.movements = [
-      { id: "m1", type: "expense", amount: 120, catId: "servicios", desc: "Luz", timestamp: now - day, userId: "u1", userName: "Él", userColor: "#38bdf8" },
-      { id: "m2", type: "expense", amount: 25, catId: "comida", desc: "Menú", timestamp: now, userId: "u2", userName: "Ella", userColor: "#ec4899" }
-    ];
+    state.movements = [{ id: "m1", type: "expense", amount: 120, catId: "servicios", desc: "Luz", timestamp: now - day, userId: "u1", userName: "Él", userColor: "#38bdf8" }];
     state.scheduled = [{ id: "s1", kind: "pay", title: "Internet", amount: 89, dueDate: `${d3.getFullYear()}-${p(d3.getMonth()+1)}-${p(d3.getDate())}`, catId: "servicios", freq: "monthly", active: true }];
     state.simulated = []; state.notes = []; saveDemo();
   }
@@ -234,6 +244,9 @@ function updateCapSignUI() {
 function renderSettings() {
   capSign = state.initialCapital < 0 ? -1 : 1; updateCapSignUI();
   $("input-init-capital").value = Math.abs(state.initialCapital);
+  if (document.activeElement !== $("input-tg-token")) $("input-tg-token").value = state.tgToken || "";
+  if (document.activeElement !== $("input-tg-chat")) $("input-tg-chat").value = state.user?.tgChatId || "";
+  $("chk-tg-movs").checked = state.tgNotifyMovs !== false;
   (state.quickAmounts || [2.5, 10, 20, 50]).forEach((v, i) => { if ($(`qa-${i}`)) $(`qa-${i}`).value = v; });
   const cw = $("settings-cat-list"); cw.innerHTML = "";
   state.categories.forEach(c => {
@@ -244,16 +257,13 @@ function renderSettings() {
   const fw = $("family-list"); fw.innerHTML = "";
   Object.values(state.usersMap).forEach(u => {
     const d = document.createElement("div"); d.style.cssText = "display:flex;align-items:center;gap:8px;padding:8px;background:var(--panel-2);border-radius:8px;margin-bottom:6px;font-size:13px;";
-    d.innerHTML = `<span class="dot" style="background:${u.color||"#38bdf8"};width:10px;height:10px;"></span><strong>${u.name}</strong><span style="color:var(--muted);font-size:11px;">${u.email||""}</span>`;
+    d.innerHTML = `<span class="dot" style="background:${u.color||"#38bdf8"};width:10px;height:10px;"></span><strong>${u.name}</strong><span style="color:var(--muted);font-size:11px;">${u.tgChatId?"🔔 TG listo":""}</span>`;
     fw.appendChild(d);
   });
 }
 
 const switchTab = t => { document.querySelectorAll(".nav-item").forEach(x => x.classList.toggle("active", x.dataset.tab === t)); ["charts","donuts","records","settings"].forEach(k => $(`tab-${k}`).classList.toggle("hidden", k !== t)); renderAll(); };
-const switchRecSub = sub => {
-  ["daily","sched","proj"].forEach(k => { $(`rec-sub-${k}`).classList.toggle("active", k === sub); $(`${k}-view`).classList.toggle("hidden", k !== sub); });
-  if (sub === "proj") renderProjectionPanel($("rec-proj-summary"), $("rec-proj-list"));
-};
+const switchRecSub = sub => { ["daily","sched","proj"].forEach(k => { $(`rec-sub-${k}`).classList.toggle("active", k === sub); $(`${k}-view`).classList.toggle("hidden", k !== sub); }); if (sub === "proj") renderProjectionPanel($("rec-proj-summary"), $("rec-proj-list")); };
 
 document.querySelectorAll(".nav-item").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
 $("btn-top-sched").onclick = () => { switchTab("records"); switchRecSub("sched"); };
@@ -263,9 +273,7 @@ $("btn-new-sched").onclick = () => openSchedModal(null, state, ctxObj);
 $("btn-rec-open-sim").onclick = () => $("btn-open-sim").click(); $("btn-rec-clear-sim").onclick = () => clearSim();
 
 document.querySelectorAll(".seg-btn[data-ctf]").forEach(b => b.onclick = () => {
-  state.chartTf = b.dataset.ctf;
-  state.timeframe = (state.chartTf === "auto" || state.chartTf === "days") ? "month" : state.chartTf;
-  state.periodOffset = 0;
+  state.chartTf = b.dataset.ctf; state.timeframe = (state.chartTf === "auto" || state.chartTf === "days") ? "month" : state.chartTf; state.periodOffset = 0;
   document.querySelectorAll(".seg-btn[data-ctf]").forEach(x => x.classList.toggle("active", x.dataset.ctf === state.chartTf));
   document.querySelectorAll(".seg-btn[data-tf]").forEach(x => x.classList.toggle("active", x.dataset.tf === state.timeframe));
   renderAll();
@@ -279,10 +287,7 @@ $("btn-next-r").onclick = () => { if (state.recOffset < 0) { state.recOffset++; 
 $("lbl-period-r").onclick = () => {
   if (state.recTimeframe !== "day") return;
   const { start } = getPeriodRanges("day", state.recOffset);
-  openCalendar(dayKey(start), ds => {
-    const [y, m, d] = ds.split("-").map(Number), n = new Date();
-    state.recOffset = Math.round((new Date(y, m - 1, d).getTime() - new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime()) / 86400000); renderRecords();
-  });
+  openCalendar(dayKey(start), ds => { const [y, m, d] = ds.split("-").map(Number), n = new Date(); state.recOffset = Math.round((new Date(y, m - 1, d).getTime() - new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime()) / 86400000); renderRecords(); });
 };
 
 $("btn-wa-summary").onclick = () => {
@@ -308,4 +313,16 @@ $("dist-mode-groups").onclick = () => { state.distMode = "groups"; $("dist-mode-
 $("btn-cap-sign").onclick = () => { capSign = -capSign; updateCapSignUI(); };
 $("btn-save-capital").onclick = async () => { state.initialCapital = capSign * Math.abs(Number($("input-init-capital").value || 0)); await saveConfig(); toast("🏦 Capital guardado"); };
 $("btn-save-qa").onclick = async () => { state.quickAmounts = [0,1,2,3].map(i => Number($(`qa-${i}`).value || 0) || 1); await saveConfig(); toast("⚡ Guardado"); };
+$("btn-save-tg").onclick = async () => {
+  state.tgToken = $("input-tg-token").value.trim(); state.tgNotifyMovs = $("chk-tg-movs").checked;
+  const chatId = $("input-tg-chat").value.trim();
+  if (state.user) { state.user.tgChatId = chatId; if (!IS_DEMO) await setDoc(doc(db, "portfolios", PID, "users", state.user.uid), { tgChatId: chatId }, { merge: true }); else saveDemo(); }
+  await saveConfig(); toast("🔔 Telegram guardado");
+};
+$("btn-test-tg").onclick = async () => {
+  const tk = $("input-tg-token").value.trim(), cid = $("input-tg-chat").value.trim();
+  if (!tk || !cid) return toast("Pega tu Bot Token y Chat ID primero");
+  await sendTg(tk, cid, `🔔 ¡Prueba exitosa!\nLas notificaciones de Finanzas de Pareja para ${state.user?.name || "ti"} ya funcionan.`);
+  toast("📨 Mensaje de prueba enviado a tu Telegram");
+};
 $("btn-logout").onclick = async () => { localStorage.removeItem("fv_login_ts"); localStorage.removeItem("fv_demo_active"); if (!IS_DEMO && auth) await signOut(auth); showLogin(); };
