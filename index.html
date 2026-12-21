@@ -72,6 +72,7 @@
       <div class="chart-toolbar">
         <div style="font-size:12px;font-weight:700;">📈 Capital y Proyección</div>
         <div class="pip-group">
+          <button class="pip-btn" id="btn-toggle-hourly">⏱️ Horas</button>
           <button class="pip-btn active" id="btn-toggle-proj">👁️ Proy.</button>
           <button class="pip-btn" id="btn-open-sim" style="border-color:var(--amber);color:var(--amber);">🔮 Simular</button>
           <button class="pip-btn active" data-pip="auto">Auto</button>
@@ -140,10 +141,7 @@
     <div class="card"><div style="font-size:14px;font-weight:700;margin-bottom:7px;">🏦 Saldo / Capital Inicial (S/)</div><div style="display:flex;gap:6px;align-items:center;"><button type="button" id="btn-cap-sign" class="btn btn-ghost btn-sm" style="min-width:86px;padding:10px 8px;">+ A favor</button><input id="input-init-capital" type="number" inputmode="decimal" step="0.01" placeholder="Ej. 5000" /><button id="btn-save-capital" class="btn btn-primary">Guardar</button></div></div>
     <div class="card">
       <div style="font-size:14px;font-weight:700;margin-bottom:6px;">🔔 Notificaciones Telegram (Push)</div>
-      <div style="display:grid;grid-template-columns:1fr;gap:6px;margin-bottom:7px;">
-        <input id="input-tg-token" type="text" placeholder="Bot Token (de @BotFather)" style="font-size:13px;" />
-        <input id="input-tg-chat" type="text" placeholder="Mi Chat ID (de @userinfobot)" style="font-size:13px;" />
-      </div>
+      <div style="display:grid;grid-template-columns:1fr;gap:6px;margin-bottom:7px;"><input id="input-tg-token" type="text" placeholder="Bot Token (de @BotFather)" style="font-size:13px;" /><input id="input-tg-chat" type="text" placeholder="Mi Chat ID (de @userinfobot)" style="font-size:13px;" /></div>
       <label style="display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--muted);margin-bottom:8px;cursor:pointer;"><input id="chk-tg-movs" type="checkbox" checked style="width:16px;height:16px;" /> Avisar también al anotar gastos o ingresos</label>
       <div style="display:flex;gap:7px;"><button id="btn-test-tg" class="btn btn-ghost btn-sm">🧪 Probar</button><button id="btn-save-tg" class="btn btn-primary btn-sm" style="flex:1;">Guardar Telegram</button></div>
     </div>
@@ -189,7 +187,15 @@
   <div id="cal-grid" class="cal-grid"></div>
 </div></div>
 
+<div id="big-confirm" class="big-confirm hidden">
+  <div id="big-confirm-card" class="big-confirm-card">
+    <div id="bc-icon" style="font-size:44px;margin-bottom:6px;">✅</div>
+    <div id="bc-title" style="font-size:18px;font-weight:800;">¡Guardado!</div>
+    <div id="bc-sub" class="tabular" style="font-size:14px;color:var(--cyan);margin-top:6px;"></div>
+  </div>
+</div>
+
 <div id="modals-root"></div>
-<script type="module" src="./app.js?v=18"></script>
+<script type="module" src="./app.js?v=19"></script>
 </body>
 </html>
