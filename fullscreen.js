@@ -2,6 +2,7 @@ const DOW = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
 const pad = n => String(n).padStart(2, "0");
 export const fmtS = n => { const v = Number(n || 0); return `${v < 0 ? "-" : ""}S/ ${Math.abs(v).toLocaleString("es-PE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; };
 export const dayKey = ms => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
+export const fmtTime = ms => new Date(ms).toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit", hour12: false });
 
 export function toDayKeyFromChart(t) {
   if (typeof t === "string") return t;
@@ -9,7 +10,14 @@ export function toDayKeyFromChart(t) {
   return dayKey(typeof t === "number" ? t * 1000 : Date.now());
 }
 
-export function formatAxisLabel(t, full) {
+export function formatAxisLabel(t, full, hourly) {
+  if (hourly && typeof t === "number") {
+    const d = new Date(t * 1000), dk = dayKey(d.getTime()), today = dayKey(Date.now()), yest = dayKey(Date.now() - 86400000);
+    const hm = fmtTime(d.getTime());
+    if (dk === today) return full ? `Hoy ${hm}` : hm;
+    if (dk === yest) return full ? `Ayer ${hm}` : `Ay ${hm}`;
+    return full ? `${DOW[d.getDay()]} ${d.getDate()} ${hm}` : `${pad(d.getDate())}/${pad(d.getMonth()+1)}`;
+  }
   const dk = toDayKeyFromChart(t), [y, m, d] = dk.split("-").map(Number), dt = new Date(y, m - 1, d);
   const today = dayKey(Date.now()), yest = dayKey(Date.now() - 86400000);
   if (dk === today) return full ? `Hoy ${pad(d)}/${pad(m)}` : `Hoy ${d}`;
@@ -17,7 +25,12 @@ export function formatAxisLabel(t, full) {
   return full ? `${DOW[dt.getDay()]} ${pad(d)}/${pad(m)}` : `${DOW[dt.getDay()]} ${d}`;
 }
 
-export function formatCrosshairLabel(t, dailyInfoMap) {
+export function formatCrosshairLabel(t, dailyInfoMap, hourly) {
+  if (hourly && typeof t === "number") {
+    const d = new Date(t * 1000), dk = dayKey(d.getTime()), today = dayKey(Date.now()), yest = dayKey(Date.now() - 86400000);
+    const tag = dk === today ? "Hoy · " : dk === yest ? "Ayer · " : "";
+    return `${tag}${d.toLocaleDateString("es-PE", { weekday: "short", day: "numeric", month: "short" })} ${fmtTime(d.getTime())}`;
+  }
   const dk = toDayKeyFromChart(t), [y, m, d] = dk.split("-").map(Number), dt = new Date(y, m - 1, d);
   const today = dayKey(Date.now()), yest = dayKey(Date.now() - 86400000);
   const tag = dk === today ? "Hoy · " : dk === yest ? "Ayer · " : "";
@@ -31,26 +44,34 @@ export function formatCrosshairLabel(t, dailyInfoMap) {
   return base;
 }
 
-export function baseOpts(w, h, fullAxis, dailyInfoMap) {
+export function baseOpts(w, h, fullAxis, dailyInfoMap, hourly = false) {
   return {
     width: w, height: h,
     layout: { attributionLogo: false, background: { color: "#131722" }, textColor: "#848e9c", fontSize: 11 },
     grid: { vertLines: { color: "rgba(42,46,57,0.45)" }, horzLines: { color: "rgba(42,46,57,0.45)" } },
     rightPriceScale: { borderColor: "#2a2e39", scaleMargins: { top: 0.14, bottom: 0.14 } },
-    timeScale: { borderColor: "#2a2e39", timeVisible: false, secondsVisible: false, tickMarkFormatter: t => formatAxisLabel(t, fullAxis) },
+    timeScale: { borderColor: "#2a2e39", timeVisible: hourly, secondsVisible: false, tickMarkFormatter: t => formatAxisLabel(t, fullAxis, hourly) },
     crosshair: { mode: 1 },
-    localization: { priceFormatter: p => `${p < 0 ? "-" : ""}S/ ${Math.abs(p).toFixed(0)}`, timeFormatter: t => formatCrosshairLabel(t, dailyInfoMap) }
+    localization: { priceFormatter: p => `${p < 0 ? "-" : ""}S/ ${Math.abs(p).toFixed(0)}`, timeFormatter: t => formatCrosshairLabel(t, dailyInfoMap, hourly) }
   };
 }
 
-export function applyChartRange(chart, tfMode, startMs, hasProj) {
+export function applyChartRange(chart, tfMode, startMs, hasProj, hourly = false) {
   if (!chart) return;
   try {
-    if (tfMode === "days") {
-      chart.timeScale().setVisibleRange({ from: dayKey(Date.now() - 6 * 86400000), to: hasProj ? dayKey(Date.now() + 3 * 86400000) : dayKey(Date.now()) });
-    } else if (tfMode === "real") {
-      chart.timeScale().setVisibleRange({ from: dayKey(startMs), to: dayKey(Date.now()) });
-    } else chart.timeScale().fitContent();
+    if (hourly) {
+      if (tfMode === "days") {
+        const from = Math.floor((Date.now() - 2 * 86400000) / 1000);
+        const to = Math.floor((Date.now() + (hasProj ? 2 * 86400000 : 3600000)) / 1000);
+        chart.timeScale().setVisibleRange({ from, to });
+      } else if (tfMode === "real") {
+        chart.timeScale().setVisibleRange({ from: Math.floor(startMs / 1000), to: Math.floor(Date.now() / 1000) + 3600 });
+      } else chart.timeScale().fitContent();
+      return;
+    }
+    if (tfMode === "days") chart.timeScale().setVisibleRange({ from: dayKey(Date.now() - 6 * 86400000), to: hasProj ? dayKey(Date.now() + 3 * 86400000) : dayKey(Date.now()) });
+    else if (tfMode === "real") chart.timeScale().setVisibleRange({ from: dayKey(startMs), to: dayKey(Date.now()) });
+    else chart.timeScale().fitContent();
   } catch { chart.timeScale().fitContent(); }
 }
 
