@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -7,7 +8,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Lora:wght@600;700&family=Nunito:wght@600;800&display=swap" />
+  <link rel="stylesheet" href="./styles.css?v=21" />
   <title>Finanzas de Pareja S/</title>
   <script src="https://unpkg.com/lightweight-charts@4.2.2/dist/lightweight-charts.standalone.production.js"></script>
 </head>
@@ -149,7 +151,7 @@
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">
         <select id="sel-font"><option value="sys">Letra: Moderna</option><option value="round">Letra: Redondeada</option><option value="serif">Letra: Clásica</option><option value="mono">Letra: Terminal</option></select>
-        <select id="sel-fsize"><option value="14">Tamaño: Normal</option><option value="16">Tamaño: Mediana</option><option value="18">Tamaño: Grande</option></select>
+        <select id="sel-fsize"><option value="1">Tamaño: Normal</option><option value="1.08">Tamaño: Mediana</option><option value="1.18">Tamaño: Grande</option></select>
       </div>
     </div>
     <div class="card"><div style="font-size:14px;font-weight:700;margin-bottom:7px;">🏦 Saldo / Capital Inicial (S/)</div><div style="display:flex;gap:6px;align-items:center;"><button type="button" id="btn-cap-sign" class="btn btn-ghost btn-sm" style="min-width:86px;padding:10px 8px;">+ A favor</button><input id="input-init-capital" type="number" inputmode="decimal" step="0.01" placeholder="Ej. 5000" /><button id="btn-save-capital" class="btn btn-primary">Guardar</button></div></div>
@@ -210,6 +212,6 @@
 </div>
 
 <div id="modals-root"></div>
-<script type="module" src="./app.js?v=20"></script>
+<script type="module" src="./app.js?v=21"></script>
 </body>
 </html>
