@@ -4,7 +4,7 @@ import { openCalendar } from './calendar.js';
 const $ = id => document.getElementById(id);
 
 let ctx, editingId = null, editingCatId = null, txType = "expense", selectedCatId = "comida", txDateStr = "", slDir = -1;
-let simType = "expense", simDateStr = dayKey(Date.now());
+let simType = "expense", simDateStr = dayKey(Date.now()), isSavingTx = false, isSavingSim = false;
 
 export function initModals(appCtx) {
   ctx = appCtx;
@@ -14,20 +14,27 @@ export function initModals(appCtx) {
   $("btn-close-tx").onclick = () => $("modal-tx").classList.add("hidden");
   $("btn-pick-date").onclick = () => openCalendar(txDateStr, ds => { txDateStr = ds; updateDateBtn(); });
 
-  $("btn-save-tx").onclick = async () => {
+  $("btn-save-tx").onclick = () => {
+    if (isSavingTx) return;
     const amount = Math.max(0, Number($("direct-amount").value || 0));
     if (amount <= 0) return ctx.toast("Ingresa un monto mayor a 0");
+    isSavingTx = true;
     const [y, m, d] = txDateStr.split("-").map(Number), [hh, mm] = ($("tx-time").value || "12:00").split(":").map(Number);
-    await ctx.saveTx({ type: txType, amount, catId: selectedCatId, desc: $("tx-desc").value.trim(), timestamp: new Date(y, m - 1, d, hh || 0, mm || 0).getTime(), userId: ctx.state.user.uid, userName: ctx.state.user.name, userColor: ctx.state.user.color || "#38bdf8" }, editingId, false);
+    const payload = { type: txType, amount, catId: selectedCatId, desc: $("tx-desc").value.trim(), timestamp: new Date(y, m - 1, d, hh || 0, mm || 0).getTime(), userId: ctx.state.user.uid, userName: ctx.state.user.name, userColor: ctx.state.user.color || "#38bdf8" };
+    const eid = editingId;
     $("modal-tx").classList.add("hidden");
+    ctx.saveTx(payload, eid, false).finally(() => { isSavingTx = false; });
   };
 
-  $("btn-repeat-tx").onclick = async () => {
+  $("btn-repeat-tx").onclick = () => {
+    if (isSavingTx) return;
     const amount = Math.max(0, Number($("direct-amount").value || 0)); if (amount <= 0) return;
-    await ctx.saveTx({ type: txType, amount, catId: selectedCatId, desc: $("tx-desc").value.trim(), timestamp: Date.now(), userId: ctx.state.user.uid, userName: ctx.state.user.name, userColor: ctx.state.user.color || "#38bdf8" }, null, true);
+    isSavingTx = true;
+    const payload = { type: txType, amount, catId: selectedCatId, desc: $("tx-desc").value.trim(), timestamp: Date.now(), userId: ctx.state.user.uid, userName: ctx.state.user.name, userColor: ctx.state.user.color || "#38bdf8" };
     $("modal-tx").classList.add("hidden");
+    ctx.saveTx(payload, null, true).finally(() => { isSavingTx = false; });
   };
-  $("btn-delete-tx").onclick = async () => { if (editingId) { await ctx.deleteTx(editingId); $("modal-tx").classList.add("hidden"); } };
+  $("btn-delete-tx").onclick = () => { if (!editingId) return; const id = editingId; $("modal-tx").classList.add("hidden"); ctx.deleteTx(id); };
 
   const setSimType = t => { simType = t; $("sim-type-exp").style.cssText = t === "expense" ? "background:var(--red);color:#fff;" : ""; $("sim-type-inc").style.cssText = t === "income" ? "background:var(--green);color:#fff;" : ""; };
   $("sim-type-exp").onclick = () => setSimType("expense"); $("sim-type-inc").onclick = () => setSimType("income");
@@ -39,14 +46,16 @@ export function initModals(appCtx) {
   };
   $("btn-close-sim").onclick = () => $("modal-sim").classList.add("hidden");
   $("sim-include-sched").onchange = () => { ctx.state.includeSchedInProj = $("sim-include-sched").checked; ctx.refreshCharts(); renderSimModal(); renderProjectionPanel($("rec-proj-summary"), $("rec-proj-list")); };
-  $("btn-add-sim").onclick = async () => {
+  $("btn-add-sim").onclick = () => {
+    if (isSavingSim) return;
     const title = $("sim-title").value.trim(), amount = Math.max(0, Number($("sim-amount").value || 0));
     if (!title || amount <= 0) return ctx.toast("Escribe concepto y monto");
-    await ctx.addSim({ title, amount, type: simType, date: simDateStr, userName: ctx.state.user.name });
+    isSavingSim = true;
     $("sim-title").value = ""; $("sim-amount").value = "";
     if (!ctx.state.showProjection) { ctx.state.showProjection = true; ctx.refreshCharts(); }
+    ctx.addSim({ title, amount, type: simType, date: simDateStr, userName: ctx.state.user.name }).finally(() => { isSavingSim = false; });
   };
-  $("btn-clear-sim").onclick = async () => { await ctx.clearSim(); renderSimModal(); };
+  $("btn-clear-sim").onclick = () => { ctx.clearSim(); renderSimModal(); };
 
   const updateSlModalPreview = () => {
     const { mStartBal, curBal } = getMonthCloseAndBalance(ctx.state), val = Number($("sl-direct-limit").value);
@@ -72,7 +81,7 @@ export function initModals(appCtx) {
   $("btn-close-sl").onclick = () => $("modal-sl").classList.add("hidden");
   $("btn-save-sl").onclick = async () => {
     const val = Number($("sl-direct-limit").value); if (isNaN(val)) return ctx.toast("Número inválido");
-    ctx.state.stopLossLimit = val; await ctx.saveConfig(); $("modal-sl").classList.add("hidden"); ctx.toast("🛑 Límite fijado");
+    ctx.state.stopLossLimit = val; $("modal-sl").classList.add("hidden"); await ctx.saveConfig(); ctx.toast("🛑 Límite fijado");
   };
 
   $("btn-open-manual").onclick = () => $("modal-manual").classList.remove("hidden");
@@ -87,14 +96,14 @@ export function initModals(appCtx) {
   $("btn-del-cat").onclick = async () => {
     if (!editingCatId || ctx.state.categories.length <= 2) return ctx.toast("Deja al menos 2");
     ctx.state.categories = ctx.state.categories.filter(x => x.id !== editingCatId);
-    await ctx.saveConfig(); $("modal-new-cat").classList.add("hidden"); ctx.toast("🗑️ Eliminada");
+    $("modal-new-cat").classList.add("hidden"); await ctx.saveConfig(); ctx.toast("🗑️ Eliminada");
   };
   $("btn-save-new-cat").onclick = async () => {
     const emoji = $("nc-emoji").value.trim() || "🏷️", name = $("nc-name").value.trim(), group = $("nc-group").value, color = $("nc-color").value;
     if (!name) return ctx.toast("Escribe el nombre");
     if (editingCatId) { const i = ctx.state.categories.findIndex(x => x.id === editingCatId); if (i >= 0) ctx.state.categories[i] = { ...ctx.state.categories[i], emoji, name, group, type: group === "ingreso" ? "income" : "expense", color }; }
     else ctx.state.categories.push({ id: "cat_" + Date.now(), emoji, name, group, type: group === "ingreso" ? "income" : "expense", color });
-    await ctx.saveConfig(); $("modal-new-cat").classList.add("hidden"); ctx.toast("✅ Guardada");
+    $("modal-new-cat").classList.add("hidden"); await ctx.saveConfig(); ctx.toast("✅ Guardada");
   };
 
   $("btn-new-member").onclick = () => $("modal-member").classList.remove("hidden"); $("btn-close-member").onclick = () => $("modal-member").classList.add("hidden");
@@ -193,6 +202,7 @@ function renderTxCats() {
 function setTxType(t) { txType = t; $("type-expense").style.cssText = t === "expense" ? "background:var(--red);color:#fff;" : ""; $("type-income").style.cssText = t === "income" ? "background:var(--green);color:#fff;" : ""; renderTxCats(); }
 
 export function openTxModal(ex = null) {
+  isSavingTx = false;
   editingId = ex ? ex.id : null; txType = ex ? ex.type : "expense"; selectedCatId = ex ? ex.catId : "comida";
   const ts = ex ? ex.timestamp : Date.now(); txDateStr = dayKey(ts);
   $("tx-modal-title").textContent = ex ? "Editar Registro" : "Anotar Movimiento";
