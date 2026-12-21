@@ -3,8 +3,8 @@ import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, si
 import { getFirestore, collection, doc, setDoc, getDoc, addDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
 import { injectModals } from './templates.js';
-import { MACRO_GROUPS, fmtS, fmtTime, dayKey, prettyDayLabel, getPeriodRanges, initCharts, renderChartsTab, openFullscreenChart, applyThemeToCharts } from './charts.js';
-import { renderDonutTab } from './donuts.js';
+import { MACRO_GROUPS, fmtS, fmtTime, dayKey, prettyDayLabel, getPeriodRanges, getMonthCloseAndBalance, initCharts, renderChartsTab, openFullscreenChart, applyThemeToCharts } from './charts.js';
+import { renderDonutTab, renderAnnualBars } from './donuts.js';
 import { renderScheduledUI, openSchedModal } from './sched.js';
 import { renderNotesUI, openNotesModal } from './notes.js';
 import { initModals, openTxModal, openCategoryLedger, openDayLedger, openCatModal, showExcel, renderSimModal, renderProjectionPanel } from './modals.js';
@@ -43,22 +43,21 @@ function showBigConfirm(icon, title, sub, color = "var(--green-bright)") {
   card.style.borderColor = color; ov.classList.remove("hidden");
   clearTimeout(window._bct);
   const close = () => ov.classList.add("hidden");
-  ov.onclick = close; window._bct = setTimeout(close, 1800);
+  ov.onclick = close; window._bct = setTimeout(close, 1600);
 }
 
 let app, auth, db, capSign = 1;
 const state = {
   user: null, usersMap: {}, chartTf: "auto", timeframe: "month", periodOffset: 0, recTimeframe: "month", recOffset: 0,
-  pipStep: "auto", hourlyMode: false, trendMode: "groups", distMode: "cats", donutMode: "exp", showProjection: true, includeSchedInProj: true,
-  activeTrendFilters: new Set(["diario", "principal", "secundario"]),
+  annualYear: new Date().getFullYear(), pipStep: "auto", hourlyMode: false, trendMode: "groups", distMode: "cats", donutMode: "exp",
+  showProjection: true, includeSchedInProj: true, activeTrendFilters: new Set(["diario", "principal", "secundario"]),
   initialCapital: 0, stopLossLimit: null, quickAmounts: [2.5, 10, 20, 50],
   tgToken: "", tgNotifyMovs: true, theme: { color: "dark", font: "sys", size: "1" },
   categories: [...DEFAULT_CATS], movements: [], scheduled: [], simulated: [], notes: []
 };
 
 function applyUserTheme(th) {
-  const t = th || state.theme || { color: "dark", font: "sys", size: "1" };
-  const sc = SCALE_MAP[String(t.size)] || "1";
+  const t = th || state.theme || { color: "dark", font: "sys", size: "1" }, sc = SCALE_MAP[String(t.size)] || "1";
   state.theme = { color: t.color || "dark", font: t.font || "sys", size: sc };
   if (state.theme.color !== "dark") document.documentElement.dataset.theme = state.theme.color;
   else delete document.documentElement.dataset.theme;
@@ -87,33 +86,44 @@ async function saveConfig() {
   if (IS_DEMO) { saveDemo(); return renderAll(); }
   await setDoc(doc(db, "portfolios", PID, "meta", "config"), { initialCapital: state.initialCapital, stopLossLimit: state.stopLossLimit, quickAmounts: state.quickAmounts, tgToken: state.tgToken, tgNotifyMovs: state.tgNotifyMovs, categories: state.categories }, { merge: true });
 }
+
 async function saveTx(payload, editingId, isRepeat = false) {
-  if (IS_DEMO) { editingId ? Object.assign(state.movements.find(m => m.id === editingId), payload) : state.movements.push({ id: "m_" + Date.now(), ...payload }); saveDemo(); renderAll(); }
-  else { editingId ? await updateDoc(doc(db, "portfolios", PID, "movements", editingId), payload) : await addDoc(collection(db, "portfolios", PID, "movements"), payload); }
+  const { curBal: balBefore } = getMonthCloseAndBalance(state);
   const c = state.categories.find(x => x.id === payload.catId) || { emoji: "📦", name: "Otros" };
   const sub = `${c.emoji} ${c.name} · ${payload.type === "income" ? "+" : "-"}${fmtS(payload.amount)}`;
-  if (!editingId && state.tgNotifyMovs !== false) notifyTgOthers(state, `${payload.type === "income" ? "📈 Ingreso" : "📉 Gasto"} de ${state.user.name}:\n${sub}${payload.desc ? ` (${payload.desc})` : ""}`);
   if (isRepeat) showBigConfirm("🔁", "¡Repetido Hoy!", sub, "var(--cyan)");
   else if (editingId) showBigConfirm("✏️", "¡Editado!", sub, "var(--cyan)");
   else showBigConfirm("✅", "¡Guardado!", sub, payload.type === "income" ? "var(--green-bright)" : "var(--green)");
+
+  try {
+    if (IS_DEMO) { editingId ? Object.assign(state.movements.find(m => m.id === editingId), payload) : state.movements.push({ id: "m_" + Date.now(), ...payload }); saveDemo(); renderAll(); }
+    else { editingId ? await updateDoc(doc(db, "portfolios", PID, "movements", editingId), payload) : await addDoc(collection(db, "portfolios", PID, "movements"), payload); }
+  } catch (e) { toast("❌ Error al guardar: " + e.message); return; }
+
+  if (!editingId && state.tgNotifyMovs !== false) notifyTgOthers(state, `${payload.type === "income" ? "📈 Ingreso" : "📉 Gasto"} de ${state.user.name}:\n${sub}${payload.desc ? ` (${payload.desc})` : ""}`);
+  const h = state.stopLossLimit !== null && state.stopLossLimit !== undefined ? Number(state.stopLossLimit) : null;
+  const balAfter = balBefore + (payload.type === "income" ? Number(payload.amount) : -Number(payload.amount));
+  if (!editingId && payload.type === "expense" && h !== null && state.tgToken && balBefore > h && balAfter <= h) {
+    const slMsg = `🚨 ¡ALERTA STOP LOSS!\nCon el gasto de ${state.user.name} (${sub}), su capital bajó a ${fmtS(balAfter)} y cruzó su límite (${fmtS(h)}).`;
+    Object.values(state.usersMap || {}).forEach(u => { if (u.tgChatId) sendTg(state.tgToken, u.tgChatId, slMsg); });
+  }
 }
+
 async function deleteTx(id) {
-  const mov = state.movements.find(m => m.id === id);
-  const c = mov ? (state.categories.find(x => x.id === mov.catId) || { emoji: "📦", name: "Otros" }) : null;
-  const sub = mov ? `${c.emoji} ${c.name} · ${fmtS(mov.amount)}` : "";
+  const mov = state.movements.find(m => m.id === id), c = mov ? (state.categories.find(x => x.id === mov.catId) || { emoji: "📦", name: "Otros" }) : null;
+  showBigConfirm("🗑️", "¡Eliminado!", mov ? `${c.emoji} ${c.name} · ${fmtS(mov.amount)}` : "", "var(--red)");
   if (IS_DEMO) { state.movements = state.movements.filter(m => m.id !== id); saveDemo(); renderAll(); }
   else await deleteDoc(doc(db, "portfolios", PID, "movements", id));
-  showBigConfirm("🗑️", "¡Eliminado!", sub, "var(--red)");
 }
 async function saveSched(payload, id) {
+  showBigConfirm("📅", id ? "¡Agenda Editada!" : "¡Agenda Guardada!", payload.title || "", "var(--cyan)");
   if (IS_DEMO) { id ? Object.assign(state.scheduled.find(s => s.id === id), payload) : state.scheduled.push({ id: "s_" + Date.now(), ...payload }); saveDemo(); renderAll(); }
   else { id ? await updateDoc(doc(db, "portfolios", PID, "scheduled", id), payload) : await addDoc(collection(db, "portfolios", PID, "scheduled"), payload); }
-  showBigConfirm("📅", id ? "¡Agenda Editada!" : "¡Agenda Guardada!", payload.title || "", "var(--cyan)");
 }
 async function deleteSched(id) {
+  showBigConfirm("🗑️", "¡Eliminado!", "Elemento de agenda borrado", "var(--red)");
   if (IS_DEMO) { state.scheduled = state.scheduled.filter(s => s.id !== id); saveDemo(); renderAll(); }
   else await deleteDoc(doc(db, "portfolios", PID, "scheduled", id));
-  showBigConfirm("🗑️", "¡Eliminado!", "Elemento de agenda borrado", "var(--red)");
 }
 async function addSim(payload) {
   if (IS_DEMO) { state.simulated.push({ id: "sim_" + Date.now(), ...payload }); saveDemo(); renderAll(); }
@@ -129,17 +139,16 @@ async function realizeSim(item) {
   await deleteSim(item.id);
 }
 async function clearSim() {
+  showBigConfirm("🗑️", "¡Proyección Limpia!", "Se borraron los simulados", "var(--red)");
   if (IS_DEMO) { state.simulated = []; saveDemo(); renderAll(); }
   else await Promise.all((state.simulated || []).map(s => deleteDoc(doc(db, "portfolios", PID, "simulated", s.id))));
-  showBigConfirm("🗑️", "¡Proyección Limpia!", "Se borraron los simulados", "var(--red)");
 }
 async function addNote(toUid, toName, text) {
   const n = { fromUid: state.user.uid, fromName: state.user.name, fromColor: state.user.color || "#38bdf8", toUid, toName, text, timestamp: Date.now(), readAt: null, okByName: null };
   if (IS_DEMO) { state.notes.push({ id: "n_" + Date.now(), ...n }); saveDemo(); renderAll(); }
   else await addDoc(collection(db, "portfolios", PID, "notes"), n);
   const msg = `💬 Nota de ${state.user.name}:\n"${text}"\n\n👉 Abrir app para dar OK:\n${APP_LINK}`;
-  if (toUid === "all") notifyTgOthers(state, msg);
-  else if (state.usersMap[toUid]?.tgChatId) sendTg(state.tgToken, state.usersMap[toUid].tgChatId, msg);
+  if (toUid === "all") notifyTgOthers(state, msg); else if (state.usersMap[toUid]?.tgChatId) sendTg(state.tgToken, state.usersMap[toUid].tgChatId, msg);
   toast("💬 Nota enviada");
 }
 async function markNoteOk(id) {
@@ -195,8 +204,7 @@ async function startCloud(fbUser) {
   const prof = snap.exists() ? snap.data() : { uid: fbUser.uid, name: fbUser.email.split("@")[0], email: fbUser.email, color: "#38bdf8" };
   if (!snap.exists()) await setDoc(uRef, prof);
   state.user = prof; $("active-user-name").textContent = prof.name; $("active-user-pill").querySelector(".dot").style.background = prof.color || "#38bdf8";
-  const localTh = JSON.parse(localStorage.getItem("fv_theme_" + prof.uid) || "null");
-  applyUserTheme(prof.theme || localTh || state.theme);
+  applyUserTheme(prof.theme || JSON.parse(localStorage.getItem("fv_theme_" + prof.uid) || "null") || state.theme);
 
   onSnapshot(doc(db, "portfolios", PID, "meta", "config"), s => {
     if (s.exists()) {
@@ -204,8 +212,7 @@ async function startCloud(fbUser) {
       if (d.initialCapital !== undefined) state.initialCapital = Number(d.initialCapital);
       if (d.stopLossLimit !== undefined) state.stopLossLimit = d.stopLossLimit === null ? null : Number(d.stopLossLimit);
       if (Array.isArray(d.quickAmounts) && d.quickAmounts.length === 4) state.quickAmounts = d.quickAmounts.map(Number);
-      if (d.tgToken !== undefined) state.tgToken = d.tgToken;
-      if (d.tgNotifyMovs !== undefined) state.tgNotifyMovs = d.tgNotifyMovs;
+      if (d.tgToken !== undefined) state.tgToken = d.tgToken; if (d.tgNotifyMovs !== undefined) state.tgNotifyMovs = d.tgNotifyMovs;
       if (Array.isArray(d.categories) && d.categories.length) state.categories = d.categories;
     } else setDoc(doc(db, "portfolios", PID, "meta", "config"), { initialCapital: state.initialCapital, stopLossLimit: state.stopLossLimit, quickAmounts: state.quickAmounts, categories: state.categories });
     renderAll();
@@ -226,16 +233,12 @@ function startDemo(name = "Esposo") {
     const now = Date.now(), day = 86400000, d3 = new Date(now + 3 * day), p = n => String(n).padStart(2, "0");
     state.initialCapital = 2500; state.stopLossLimit = 1800;
     state.usersMap = { u1: { uid: "u1", name: "Él", color: "#38bdf8" }, u2: { uid: "u2", name: "Ella", color: "#ec4899" } };
-    state.movements = [
-      { id: "m1", type: "expense", amount: 120, catId: "servicios", desc: "Luz", timestamp: now - day, userId: "u1", userName: "Él", userColor: "#38bdf8" },
-      { id: "m2", type: "expense", amount: 25, catId: "comida", desc: "Menú", timestamp: now - 7200000, userId: "u2", userName: "Ella", userColor: "#ec4899" }
-    ];
+    state.movements = [{ id: "m1", type: "expense", amount: 120, catId: "servicios", desc: "Luz", timestamp: now - day, userId: "u1", userName: "Él", userColor: "#38bdf8" }, { id: "m2", type: "expense", amount: 25, catId: "comida", desc: "Menú", timestamp: now - 7200000, userId: "u2", userName: "Ella", userColor: "#ec4899" }];
     state.scheduled = [{ id: "s1", kind: "pay", title: "Internet", amount: 89, dueDate: `${d3.getFullYear()}-${p(d3.getMonth()+1)}-${p(d3.getDate())}`, catId: "servicios", freq: "monthly", active: true }];
     state.simulated = []; state.notes = []; saveDemo();
   }
   state.user = state.usersMap.u1 || { uid: "u1", name, color: "#38bdf8" };
-  $("active-user-name").textContent = state.user.name;
-  applyUserTheme(state.theme); showApp();
+  $("active-user-name").textContent = state.user.name; applyUserTheme(state.theme); showApp();
 }
 
 function renderAll() {
@@ -245,8 +248,7 @@ function renderAll() {
 }
 
 function getFilteredRecords() {
-  const { start, end } = getPeriodRanges(state.recTimeframe, state.recOffset);
-  const cv = $("filter-cat").value, uv = $("filter-user").value, q = ($("filter-search").value || "").toLowerCase();
+  const { start, end } = getPeriodRanges(state.recTimeframe, state.recOffset), cv = $("filter-cat").value, uv = $("filter-user").value, q = ($("filter-search").value || "").toLowerCase();
   return [...state.movements].filter(m => m.timestamp >= start && m.timestamp <= end).sort((a, b) => b.timestamp - a.timestamp).filter(m => (cv === "all" || m.catId === cv) && (uv === "all" || m.userName === uv) && (!q || `${m.desc||""} ${m.amount} ${m.userName||""}`.toLowerCase().includes(q)));
 }
 
@@ -306,6 +308,14 @@ function renderSettings() {
   });
 }
 
+function buildSummaryText() {
+  const { title } = getPeriodRanges(state.recTimeframe, state.recOffset), list = getFilteredRecords();
+  const inc = list.filter(m => m.type === "income").reduce((s, m) => s + Number(m.amount), 0), exp = list.filter(m => m.type === "expense").reduce((s, m) => s + Number(m.amount), 0);
+  const cats = {}; list.filter(m => m.type === "expense").forEach(m => cats[m.catId] = (cats[m.catId] || 0) + Number(m.amount));
+  const top = Object.entries(cats).sort((a,b) => b[1]-a[1]).slice(0, 4).map(([id, v]) => { const c = state.categories.find(x => x.id === id) || { emoji: "📦", name: "Otros" }; return `• ${c.emoji} ${c.name}: ${fmtS(v)}`; }).join("\n");
+  return `📊 Resumen ${title.replace(" 📅","")}\n💚 Ingresos: ${fmtS(inc)}\n🔴 Gastos: ${fmtS(exp)}\n💰 Balance: ${fmtS(inc - exp)}\n${top ? "\nMayores gastos:\n" + top : ""}`;
+}
+
 const switchTab = t => { document.querySelectorAll(".nav-item").forEach(x => x.classList.toggle("active", x.dataset.tab === t)); ["charts","donuts","records","settings"].forEach(k => $(`tab-${k}`).classList.toggle("hidden", k !== t)); renderAll(); };
 const switchRecSub = sub => { ["daily","sched","proj"].forEach(k => { $(`rec-sub-${k}`).classList.toggle("active", k === sub); $(`${k}-view`).classList.toggle("hidden", k !== sub); }); if (sub === "proj") renderProjectionPanel($("rec-proj-summary"), $("rec-proj-list")); };
 
@@ -315,6 +325,8 @@ $("btn-top-notes").onclick = () => openNotesModal(state, ctxObj);
 $("rec-sub-daily").onclick = () => switchRecSub("daily"); $("rec-sub-sched").onclick = () => switchRecSub("sched"); $("rec-sub-proj").onclick = () => switchRecSub("proj");
 $("btn-new-sched").onclick = () => openSchedModal(null, state, ctxObj);
 $("btn-rec-open-sim").onclick = () => $("btn-open-sim").click(); $("btn-rec-clear-sim").onclick = () => clearSim();
+$("btn-yr-prev").onclick = () => { state.annualYear--; $("yr-bar-info").dataset.touched = ""; renderAnnualBars(state); };
+$("btn-yr-next").onclick = () => { state.annualYear++; $("yr-bar-info").dataset.touched = ""; renderAnnualBars(state); };
 
 document.querySelectorAll(".swatch-btn[data-th]").forEach(b => b.onclick = () => saveUserTheme({ ...state.theme, color: b.dataset.th }));
 $("sel-font").onchange = () => saveUserTheme({ ...state.theme, font: $("sel-font").value });
@@ -338,12 +350,12 @@ $("lbl-period-r").onclick = () => {
   openCalendar(dayKey(start), ds => { const [y, m, d] = ds.split("-").map(Number), n = new Date(); state.recOffset = Math.round((new Date(y, m - 1, d).getTime() - new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime()) / 86400000); renderRecords(); });
 };
 
-$("btn-wa-summary").onclick = () => {
-  const { title } = getPeriodRanges(state.recTimeframe, state.recOffset), list = getFilteredRecords();
-  const inc = list.filter(m => m.type === "income").reduce((s, m) => s + Number(m.amount), 0), exp = list.filter(m => m.type === "expense").reduce((s, m) => s + Number(m.amount), 0);
-  const cats = {}; list.filter(m => m.type === "expense").forEach(m => cats[m.catId] = (cats[m.catId] || 0) + Number(m.amount));
-  const top = Object.entries(cats).sort((a,b) => b[1]-a[1]).slice(0, 4).map(([id, v]) => { const c = state.categories.find(x => x.id === id) || { emoji: "📦", name: "Otros" }; return `• ${c.emoji} ${c.name}: ${fmtS(v)}`; }).join("\n");
-  showExcel(`📊 *Resumen ${title.replace(" 📅","")}*\n💚 Ingresos: ${fmtS(inc)}\n🔴 Gastos: ${fmtS(exp)}\n💰 Balance: ${fmtS(inc - exp)}\n${top ? "\n*Mayores gastos:*\n" + top : ""}`, "💬 Resumen para WhatsApp");
+$("btn-wa-summary").onclick = () => showExcel(buildSummaryText(), "💬 Resumen para WhatsApp");
+$("btn-tg-summary").onclick = () => {
+  const rec = Object.values(state.usersMap || {}).filter(u => u.tgChatId);
+  if (!state.tgToken || !rec.length) return toast("Configura Telegram en Ajustes primero");
+  const txt = buildSummaryText(); rec.forEach(u => sendTg(state.tgToken, u.tgChatId, txt));
+  showBigConfirm("✈️", "¡Enviado a Telegram!", `Resumen enviado a ${rec.length} usuario(s)`, "var(--cyan)");
 };
 
 $("btn-toggle-hourly").onclick = () => { state.hourlyMode = !state.hourlyMode; renderChartsTab(state); };
