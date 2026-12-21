@@ -16,25 +16,27 @@ jobs:
         env:
           FB_EMAIL: ${{ secrets.FB_EMAIL }}
           FB_PASS: ${{ secrets.FB_PASS }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           node -e '
           const fs = require("fs");
           const cfgTxt = fs.readFileSync("firebase-config.js", "utf8");
-          const apiKey = (cfgTxt.match(/apiKey:\s*"([^"]+)"/) || [])[1];
-          const projectId = (cfgTxt.match(/projectId:\s*"([^"]+)"/) || [])[1];
+          const apiKey = (cfgTxt.match(/apiKey:\s*["'\'']([^"'\'']+)["'\'']/) || [])[1];
+          const projectId = (cfgTxt.match(/projectId:\s*["'\'']([^"'\'']+)["'\'']/) || [])[1];
           (async () => {
             const authRes = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${apiKey}`, {
               method: "POST", headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ email: process.env.FB_EMAIL, password: process.env.FB_PASS, returnSecureToken: true })
             }).then(r => r.json());
+            if (!authRes.idToken) { console.error("Error Login Firebase:", authRes); process.exit(1); }
             const hdr = { Authorization: `Bearer ${authRes.idToken}` };
             const base = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/portfolios/shared_main`;
             const cfg = await fetch(`${base}/meta/config`, { headers: hdr }).then(r => r.json());
             const tgToken = cfg.fields?.tgToken?.stringValue;
-            if (!tgToken) return;
+            if (!tgToken) { console.error("Falta guardar el Bot Token en Ajustes de la app"); process.exit(1); }
             const users = await fetch(`${base}/users`, { headers: hdr }).then(r => r.json());
             const chatIds = (users.documents || []).map(d => d.fields?.tgChatId?.stringValue).filter(Boolean);
-            if (!chatIds.length) return;
+            if (!chatIds.length) { console.error("Ningun usuario guardo su Chat ID en Ajustes de la app"); process.exit(1); }
             const sched = await fetch(`${base}/scheduled`, { headers: hdr }).then(r => r.json());
             const peNow = new Date(Date.now() - 5 * 3600000);
             const todayMs = Date.UTC(peNow.getUTCFullYear(), peNow.getUTCMonth(), peNow.getUTCDate());
@@ -54,13 +56,17 @@ jobs:
               if (isEv) lines.push(`${diff===0?"🎉 HOY:":"🎉 En "+diff+"d:"} ${title}${amtTxt}`);
               else lines.push(`${diff<0?"🚨 VENCIDO ("+Math.abs(diff)+"d):":diff===0?"⏰ PAGO HOY:":"⏰ En "+diff+"d:"} ${title}${amtTxt}`);
             }
-            if (!lines.length) return;
-            const msg = "☀️ Buenos días — Agenda de Pareja:\n\n" + lines.join("\n") + "\n\n👉 https://jharolantoniod-stack.github.io/Finanzas/";
+            console.log("ChatIDs:", chatIds.length, "Items agenda:", (sched.documents || []).length, "Alertas:", lines.length);
+            if (!lines.length && process.env.EVENT_NAME !== "workflow_dispatch") return;
+            const msg = lines.length
+              ? "☀️ Buenos días — Agenda de Pareja:\n\n" + lines.join("\n") + "\n\n👉 https://jharolantoniod-stack.github.io/Finanzas/"
+              : "✅ Prueba 8AM exitosa: Todo conectado a tu nube, hoy no tienes pagos ni eventos en los próximos 3 días.";
             for (const cid of chatIds) {
-              await fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
+              const res = await fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
                 method: "POST", headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ chat_id: cid, text: msg })
-              });
+              }).then(r => r.json());
+              console.log("Telegram resp:", res.ok, res.description || "");
             }
           })();
           '
