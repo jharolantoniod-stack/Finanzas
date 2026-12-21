@@ -15,7 +15,8 @@ injectModals();
 
 const IS_DEMO = !firebaseConfig.apiKey || firebaseConfig.apiKey === "PEGAR_AQUI_TU_API_KEY";
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000, PID = "shared_main", APP_LINK = "https://jharolantoniod-stack.github.io/Finanzas/";
-const FONTS = { sys: '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif', round: '"Nunito","Varela Round",ui-rounded,"Segoe UI",sans-serif', serif: 'Georgia,"Times New Roman",serif', mono: 'ui-monospace,SFMono-Regular,Menlo,Consolas,monospace' };
+const FONTS = { sys: '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif', round: '"Nunito",sans-serif', serif: '"Lora",Georgia,serif', mono: '"JetBrains Mono",monospace' };
+const SCALE_MAP = { "14": "1", "16": "1.08", "18": "1.18", "1": "1", "1.08": "1.08", "1.18": "1.18" };
 const DEFAULT_CATS = [
   { id: "comida", emoji: "🍽️", name: "Comida", group: "diario", type: "expense", color: "#38bdf8" },
   { id: "pasajes", emoji: "🚌", name: "Pasajes", group: "diario", type: "expense", color: "#06b6d4" },
@@ -51,27 +52,28 @@ const state = {
   pipStep: "auto", hourlyMode: false, trendMode: "groups", distMode: "cats", donutMode: "exp", showProjection: true, includeSchedInProj: true,
   activeTrendFilters: new Set(["diario", "principal", "secundario"]),
   initialCapital: 0, stopLossLimit: null, quickAmounts: [2.5, 10, 20, 50],
-  tgToken: "", tgNotifyMovs: true, theme: { color: "dark", font: "sys", size: "14" },
+  tgToken: "", tgNotifyMovs: true, theme: { color: "dark", font: "sys", size: "1" },
   categories: [...DEFAULT_CATS], movements: [], scheduled: [], simulated: [], notes: []
 };
 
 function applyUserTheme(th) {
-  const t = th || state.theme || { color: "dark", font: "sys", size: "14" };
-  state.theme = t;
-  if (t.color && t.color !== "dark") document.documentElement.dataset.theme = t.color;
+  const t = th || state.theme || { color: "dark", font: "sys", size: "1" };
+  const sc = SCALE_MAP[String(t.size)] || "1";
+  state.theme = { color: t.color || "dark", font: t.font || "sys", size: sc };
+  if (state.theme.color !== "dark") document.documentElement.dataset.theme = state.theme.color;
   else delete document.documentElement.dataset.theme;
-  document.documentElement.style.setProperty("--font-main", FONTS[t.font] || FONTS.sys);
-  document.documentElement.style.setProperty("--font-size", `${t.size || 14}px`);
-  document.querySelectorAll(".swatch-btn").forEach(b => b.classList.toggle("active", b.dataset.th === (t.color || "dark")));
-  if ($("sel-font")) $("sel-font").value = t.font || "sys";
-  if ($("sel-fsize")) $("sel-fsize").value = String(t.size || "14");
+  document.documentElement.style.setProperty("--font-main", FONTS[state.theme.font] || FONTS.sys);
+  document.documentElement.style.setProperty("--font-scale", sc);
+  document.querySelectorAll(".swatch-btn").forEach(b => b.classList.toggle("active", b.dataset.th === state.theme.color));
+  if ($("sel-font")) $("sel-font").value = state.theme.font;
+  if ($("sel-fsize")) $("sel-fsize").value = sc;
   applyThemeToCharts();
 }
 
 async function saveUserTheme(th) {
   applyUserTheme(th);
-  localStorage.setItem("fv_theme_" + (state.user?.uid || "local"), JSON.stringify(th));
-  if (state.user && !IS_DEMO) await setDoc(doc(db, "portfolios", PID, "users", state.user.uid), { theme: th }, { merge: true });
+  localStorage.setItem("fv_theme_" + (state.user?.uid || "local"), JSON.stringify(state.theme));
+  if (state.user && !IS_DEMO) await setDoc(doc(db, "portfolios", PID, "users", state.user.uid), { theme: state.theme }, { merge: true });
   else saveDemo();
 }
 
