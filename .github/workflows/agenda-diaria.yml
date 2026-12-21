@@ -1,0 +1,66 @@
+name: Agenda Diaria 8AM Telegram
+on:
+  schedule:
+    - cron: '0 13 * * *'
+  workflow_dispatch:
+
+jobs:
+  notificar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Revisar agenda y enviar Telegram
+        env:
+          FB_EMAIL: ${{ secrets.FB_EMAIL }}
+          FB_PASS: ${{ secrets.FB_PASS }}
+        run: |
+          node -e '
+          const fs = require("fs");
+          const cfgTxt = fs.readFileSync("firebase-config.js", "utf8");
+          const apiKey = (cfgTxt.match(/apiKey:\s*"([^"]+)"/) || [])[1];
+          const projectId = (cfgTxt.match(/projectId:\s*"([^"]+)"/) || [])[1];
+          (async () => {
+            const authRes = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${apiKey}`, {
+              method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ email: process.env.FB_EMAIL, password: process.env.FB_PASS, returnSecureToken: true })
+            }).then(r => r.json());
+            const hdr = { Authorization: `Bearer ${authRes.idToken}` };
+            const base = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/portfolios/shared_main`;
+            const cfg = await fetch(`${base}/meta/config`, { headers: hdr }).then(r => r.json());
+            const tgToken = cfg.fields?.tgToken?.stringValue;
+            if (!tgToken) return;
+            const users = await fetch(`${base}/users`, { headers: hdr }).then(r => r.json());
+            const chatIds = (users.documents || []).map(d => d.fields?.tgChatId?.stringValue).filter(Boolean);
+            if (!chatIds.length) return;
+            const sched = await fetch(`${base}/scheduled`, { headers: hdr }).then(r => r.json());
+            const peNow = new Date(Date.now() - 5 * 3600000);
+            const todayMs = Date.UTC(peNow.getUTCFullYear(), peNow.getUTCMonth(), peNow.getUTCDate());
+            const lines = [];
+            for (const doc of (sched.documents || [])) {
+              const f = doc.fields || {};
+              if (f.active?.booleanValue === false) continue;
+              const ds = f.dueDate?.stringValue; if (!ds) continue;
+              const [y, m, d] = ds.split("-").map(Number);
+              const diff = Math.round((Date.UTC(y, m - 1, d) - todayMs) / 86400000);
+              const isEv = f.kind?.stringValue === "event";
+              if (isEv && (diff < 0 || diff > 3)) continue;
+              if (!isEv && diff > 3) continue;
+              const amt = Number(f.amount?.doubleValue ?? f.amount?.integerValue ?? 0);
+              const amtTxt = amt > 0 ? ` (S/ ${amt.toFixed(2)})` : "";
+              const title = f.title?.stringValue || "Agenda";
+              if (isEv) lines.push(`${diff===0?"🎉 HOY:":"🎉 En "+diff+"d:"} ${title}${amtTxt}`);
+              else lines.push(`${diff<0?"🚨 VENCIDO ("+Math.abs(diff)+"d):":diff===0?"⏰ PAGO HOY:":"⏰ En "+diff+"d:"} ${title}${amtTxt}`);
+            }
+            if (!lines.length) return;
+            const msg = "☀️ Buenos días — Agenda de Pareja:\n\n" + lines.join("\n") + "\n\n👉 https://jharolantoniod-stack.github.io/Finanzas/";
+            for (const cid of chatIds) {
+              await fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
+                method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ chat_id: cid, text: msg })
+              });
+            }
+          })();
+          '
