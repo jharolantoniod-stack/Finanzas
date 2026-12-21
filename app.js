@@ -3,7 +3,7 @@ import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, si
 import { getFirestore, collection, doc, setDoc, getDoc, addDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.js';
 import { injectModals } from './templates.js';
-import { MACRO_GROUPS, fmtS, fmtTime, dayKey, prettyDayLabel, getPeriodRanges, initCharts, renderChartsTab, openFullscreenChart } from './charts.js';
+import { MACRO_GROUPS, fmtS, fmtTime, dayKey, prettyDayLabel, getPeriodRanges, initCharts, renderChartsTab, openFullscreenChart, applyThemeToCharts } from './charts.js';
 import { renderDonutTab } from './donuts.js';
 import { renderScheduledUI, openSchedModal } from './sched.js';
 import { renderNotesUI, openNotesModal } from './notes.js';
@@ -15,6 +15,7 @@ injectModals();
 
 const IS_DEMO = !firebaseConfig.apiKey || firebaseConfig.apiKey === "PEGAR_AQUI_TU_API_KEY";
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000, PID = "shared_main", APP_LINK = "https://jharolantoniod-stack.github.io/Finanzas/";
+const FONTS = { sys: '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif', round: '"Nunito","Varela Round",ui-rounded,"Segoe UI",sans-serif', serif: 'Georgia,"Times New Roman",serif', mono: 'ui-monospace,SFMono-Regular,Menlo,Consolas,monospace' };
 const DEFAULT_CATS = [
   { id: "comida", emoji: "🍽️", name: "Comida", group: "diario", type: "expense", color: "#38bdf8" },
   { id: "pasajes", emoji: "🚌", name: "Pasajes", group: "diario", type: "expense", color: "#06b6d4" },
@@ -38,12 +39,10 @@ function showBigConfirm(icon, title, sub, color = "var(--green-bright)") {
   const ov = $("big-confirm"), card = $("big-confirm-card");
   if (!ov) return toast(title);
   $("bc-icon").textContent = icon; $("bc-title").textContent = title; $("bc-sub").textContent = sub;
-  card.style.borderColor = color;
-  ov.classList.remove("hidden");
+  card.style.borderColor = color; ov.classList.remove("hidden");
   clearTimeout(window._bct);
   const close = () => ov.classList.add("hidden");
-  ov.onclick = close;
-  window._bct = setTimeout(close, 1800);
+  ov.onclick = close; window._bct = setTimeout(close, 1800);
 }
 
 let app, auth, db, capSign = 1;
@@ -52,12 +51,35 @@ const state = {
   pipStep: "auto", hourlyMode: false, trendMode: "groups", distMode: "cats", donutMode: "exp", showProjection: true, includeSchedInProj: true,
   activeTrendFilters: new Set(["diario", "principal", "secundario"]),
   initialCapital: 0, stopLossLimit: null, quickAmounts: [2.5, 10, 20, 50],
-  tgToken: "", tgNotifyMovs: true, categories: [...DEFAULT_CATS], movements: [], scheduled: [], simulated: [], notes: []
+  tgToken: "", tgNotifyMovs: true, theme: { color: "dark", font: "sys", size: "14" },
+  categories: [...DEFAULT_CATS], movements: [], scheduled: [], simulated: [], notes: []
 };
+
+function applyUserTheme(th) {
+  const t = th || state.theme || { color: "dark", font: "sys", size: "14" };
+  state.theme = t;
+  if (t.color && t.color !== "dark") document.documentElement.dataset.theme = t.color;
+  else delete document.documentElement.dataset.theme;
+  document.documentElement.style.setProperty("--font-main", FONTS[t.font] || FONTS.sys);
+  document.documentElement.style.setProperty("--font-size", `${t.size || 14}px`);
+  document.querySelectorAll(".swatch-btn").forEach(b => b.classList.toggle("active", b.dataset.th === (t.color || "dark")));
+  if ($("sel-font")) $("sel-font").value = t.font || "sys";
+  if ($("sel-fsize")) $("sel-fsize").value = String(t.size || "14");
+  applyThemeToCharts();
+}
+
+async function saveUserTheme(th) {
+  applyUserTheme(th);
+  localStorage.setItem("fv_theme_" + (state.user?.uid || "local"), JSON.stringify(th));
+  if (state.user && !IS_DEMO) await setDoc(doc(db, "portfolios", PID, "users", state.user.uid), { theme: th }, { merge: true });
+  else saveDemo();
+}
+
+applyUserTheme(JSON.parse(localStorage.getItem("fv_theme_local") || "null") || state.theme);
 
 function showLogin() { $("login-screen").classList.remove("hidden"); $("app-shell").classList.add("hidden"); }
 function showApp() { $("login-screen").classList.add("hidden"); $("app-shell").classList.remove("hidden"); initCharts(openDayLedger, state.hourlyMode); renderAll(); }
-function saveDemo() { if (IS_DEMO) localStorage.setItem("fv_demo_data", JSON.stringify({ initialCapital: state.initialCapital, stopLossLimit: state.stopLossLimit, quickAmounts: state.quickAmounts, tgToken: state.tgToken, tgNotifyMovs: state.tgNotifyMovs, categories: state.categories, movements: state.movements, scheduled: state.scheduled, simulated: state.simulated, notes: state.notes, usersMap: state.usersMap })); }
+function saveDemo() { if (IS_DEMO) localStorage.setItem("fv_demo_data", JSON.stringify({ initialCapital: state.initialCapital, stopLossLimit: state.stopLossLimit, quickAmounts: state.quickAmounts, tgToken: state.tgToken, tgNotifyMovs: state.tgNotifyMovs, theme: state.theme, categories: state.categories, movements: state.movements, scheduled: state.scheduled, simulated: state.simulated, notes: state.notes, usersMap: state.usersMap })); }
 
 async function saveConfig() {
   if (IS_DEMO) { saveDemo(); return renderAll(); }
@@ -68,27 +90,28 @@ async function saveTx(payload, editingId, isRepeat = false) {
   else { editingId ? await updateDoc(doc(db, "portfolios", PID, "movements", editingId), payload) : await addDoc(collection(db, "portfolios", PID, "movements"), payload); }
   const c = state.categories.find(x => x.id === payload.catId) || { emoji: "📦", name: "Otros" };
   const sub = `${c.emoji} ${c.name} · ${payload.type === "income" ? "+" : "-"}${fmtS(payload.amount)}`;
-  if (!editingId && state.tgNotifyMovs !== false) {
-    notifyTgOthers(state, `${payload.type === "income" ? "📈 Ingreso" : "📉 Gasto"} de ${state.user.name}:\n${sub}${payload.desc ? ` (${payload.desc})` : ""}`);
-  }
+  if (!editingId && state.tgNotifyMovs !== false) notifyTgOthers(state, `${payload.type === "income" ? "📈 Ingreso" : "📉 Gasto"} de ${state.user.name}:\n${sub}${payload.desc ? ` (${payload.desc})` : ""}`);
   if (isRepeat) showBigConfirm("🔁", "¡Repetido Hoy!", sub, "var(--cyan)");
-  else if (editingId) showBigConfirm("✏️", "¡Registro Actualizado!", sub, "var(--cyan)");
-  else showBigConfirm("✅", "¡Registro Guardado!", sub, payload.type === "income" ? "var(--green-bright)" : "var(--green)");
+  else if (editingId) showBigConfirm("✏️", "¡Editado!", sub, "var(--cyan)");
+  else showBigConfirm("✅", "¡Guardado!", sub, payload.type === "income" ? "var(--green-bright)" : "var(--green)");
 }
 async function deleteTx(id) {
+  const mov = state.movements.find(m => m.id === id);
+  const c = mov ? (state.categories.find(x => x.id === mov.catId) || { emoji: "📦", name: "Otros" }) : null;
+  const sub = mov ? `${c.emoji} ${c.name} · ${fmtS(mov.amount)}` : "";
   if (IS_DEMO) { state.movements = state.movements.filter(m => m.id !== id); saveDemo(); renderAll(); }
   else await deleteDoc(doc(db, "portfolios", PID, "movements", id));
-  toast("🗑️ Eliminado");
+  showBigConfirm("🗑️", "¡Eliminado!", sub, "var(--red)");
 }
 async function saveSched(payload, id) {
   if (IS_DEMO) { id ? Object.assign(state.scheduled.find(s => s.id === id), payload) : state.scheduled.push({ id: "s_" + Date.now(), ...payload }); saveDemo(); renderAll(); }
   else { id ? await updateDoc(doc(db, "portfolios", PID, "scheduled", id), payload) : await addDoc(collection(db, "portfolios", PID, "scheduled"), payload); }
-  toast("📅 Agenda actualizada");
+  showBigConfirm("📅", id ? "¡Agenda Editada!" : "¡Agenda Guardada!", payload.title || "", "var(--cyan)");
 }
 async function deleteSched(id) {
   if (IS_DEMO) { state.scheduled = state.scheduled.filter(s => s.id !== id); saveDemo(); renderAll(); }
   else await deleteDoc(doc(db, "portfolios", PID, "scheduled", id));
-  toast("🗑️ Eliminado");
+  showBigConfirm("🗑️", "¡Eliminado!", "Elemento de agenda borrado", "var(--red)");
 }
 async function addSim(payload) {
   if (IS_DEMO) { state.simulated.push({ id: "sim_" + Date.now(), ...payload }); saveDemo(); renderAll(); }
@@ -106,7 +129,7 @@ async function realizeSim(item) {
 async function clearSim() {
   if (IS_DEMO) { state.simulated = []; saveDemo(); renderAll(); }
   else await Promise.all((state.simulated || []).map(s => deleteDoc(doc(db, "portfolios", PID, "simulated", s.id))));
-  toast("🗑️ Simulación eliminada");
+  showBigConfirm("🗑️", "¡Proyección Limpia!", "Se borraron los simulados", "var(--red)");
 }
 async function addNote(toUid, toName, text) {
   const n = { fromUid: state.user.uid, fromName: state.user.name, fromColor: state.user.color || "#38bdf8", toUid, toName, text, timestamp: Date.now(), readAt: null, okByName: null };
@@ -121,9 +144,7 @@ async function markNoteOk(id) {
   const n = state.notes.find(x => x.id === id), upd = { readAt: Date.now(), okByName: state.user.name };
   if (IS_DEMO) { if (n) Object.assign(n, upd); saveDemo(); renderAll(); }
   else await updateDoc(doc(db, "portfolios", PID, "notes", id), upd);
-  if (n && n.fromUid !== state.user.uid && state.usersMap[n.fromUid]?.tgChatId) {
-    sendTg(state.tgToken, state.usersMap[n.fromUid].tgChatId, `👍 ${state.user.name} tocó OK en tu nota:\n"${n.text}"`);
-  }
+  if (n && n.fromUid !== state.user.uid && state.usersMap[n.fromUid]?.tgChatId) sendTg(state.tgToken, state.usersMap[n.fromUid].tgChatId, `👍 ${state.user.name} tocó OK en tu nota:\n"${n.text}"`);
   toast("👍 Marcado como leído");
 }
 async function deleteNote(id) {
@@ -172,6 +193,8 @@ async function startCloud(fbUser) {
   const prof = snap.exists() ? snap.data() : { uid: fbUser.uid, name: fbUser.email.split("@")[0], email: fbUser.email, color: "#38bdf8" };
   if (!snap.exists()) await setDoc(uRef, prof);
   state.user = prof; $("active-user-name").textContent = prof.name; $("active-user-pill").querySelector(".dot").style.background = prof.color || "#38bdf8";
+  const localTh = JSON.parse(localStorage.getItem("fv_theme_" + prof.uid) || "null");
+  applyUserTheme(prof.theme || localTh || state.theme);
 
   onSnapshot(doc(db, "portfolios", PID, "meta", "config"), s => {
     if (s.exists()) {
@@ -185,7 +208,7 @@ async function startCloud(fbUser) {
     } else setDoc(doc(db, "portfolios", PID, "meta", "config"), { initialCapital: state.initialCapital, stopLossLimit: state.stopLossLimit, quickAmounts: state.quickAmounts, categories: state.categories });
     renderAll();
   });
-  onSnapshot(collection(db, "portfolios", PID, "users"), s => { state.usersMap = {}; s.forEach(d => { state.usersMap[d.id] = d.data(); if (d.id === state.user.uid) state.user = d.data(); }); renderAll(); });
+  onSnapshot(collection(db, "portfolios", PID, "users"), s => { state.usersMap = {}; s.forEach(d => { state.usersMap[d.id] = d.data(); if (d.id === state.user.uid) { state.user = d.data(); if (state.user.theme) applyUserTheme(state.user.theme); } }); renderAll(); });
   onSnapshot(query(collection(db, "portfolios", PID, "movements"), orderBy("timestamp", "asc")), s => { state.movements = s.docs.map(d => ({ id: d.id, ...d.data() })); renderAll(); });
   onSnapshot(collection(db, "portfolios", PID, "scheduled"), s => { state.scheduled = s.docs.map(d => ({ id: d.id, ...d.data() })); renderAll(); });
   onSnapshot(collection(db, "portfolios", PID, "simulated"), s => { state.simulated = s.docs.map(d => ({ id: d.id, ...d.data() })); renderAll(); });
@@ -209,7 +232,8 @@ function startDemo(name = "Esposo") {
     state.simulated = []; state.notes = []; saveDemo();
   }
   state.user = state.usersMap.u1 || { uid: "u1", name, color: "#38bdf8" };
-  $("active-user-name").textContent = state.user.name; showApp();
+  $("active-user-name").textContent = state.user.name;
+  applyUserTheme(state.theme); showApp();
 }
 
 function renderAll() {
@@ -290,6 +314,10 @@ $("rec-sub-daily").onclick = () => switchRecSub("daily"); $("rec-sub-sched").onc
 $("btn-new-sched").onclick = () => openSchedModal(null, state, ctxObj);
 $("btn-rec-open-sim").onclick = () => $("btn-open-sim").click(); $("btn-rec-clear-sim").onclick = () => clearSim();
 
+document.querySelectorAll(".swatch-btn[data-th]").forEach(b => b.onclick = () => saveUserTheme({ ...state.theme, color: b.dataset.th }));
+$("sel-font").onchange = () => saveUserTheme({ ...state.theme, font: $("sel-font").value });
+$("sel-fsize").onchange = () => saveUserTheme({ ...state.theme, size: $("sel-fsize").value });
+
 document.querySelectorAll(".seg-btn[data-ctf]").forEach(b => b.onclick = () => {
   state.chartTf = b.dataset.ctf; state.timeframe = (state.chartTf === "auto" || state.chartTf === "days") ? "month" : state.chartTf; state.periodOffset = 0;
   document.querySelectorAll(".seg-btn[data-ctf]").forEach(x => x.classList.toggle("active", x.dataset.ctf === state.chartTf));
@@ -330,7 +358,7 @@ $("dist-mode-groups").onclick = () => { state.distMode = "groups"; $("dist-mode-
 
 ["filter-cat","filter-user","filter-search"].forEach(id => $(id).addEventListener("input", renderRecords));
 $("btn-cap-sign").onclick = () => { capSign = -capSign; updateCapSignUI(); };
-$("btn-save-capital").onclick = async () => { state.initialCapital = capSign * Math.abs(Number($("input-init-capital").value || 0)); await saveConfig(); toast("🏦 Capital guardado"); };
+$("btn-save-capital").onclick = async () => { state.initialCapital = capSign * Math.abs(Number($("input-init-capital").value || 0)); await saveConfig(); showBigConfirm("🏦", "¡Capital Guardado!", fmtS(state.initialCapital), "var(--cyan)"); };
 $("btn-save-qa").onclick = async () => { state.quickAmounts = [0,1,2,3].map(i => Number($(`qa-${i}`).value || 0) || 1); await saveConfig(); toast("⚡ Guardado"); };
 $("btn-save-tg").onclick = async () => {
   state.tgToken = $("input-tg-token").value.trim(); state.tgNotifyMovs = $("chk-tg-movs").checked;
