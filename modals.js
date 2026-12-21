@@ -18,14 +18,14 @@ export function initModals(appCtx) {
     const amount = Math.max(0, Number($("direct-amount").value || 0));
     if (amount <= 0) return ctx.toast("Ingresa un monto mayor a 0");
     const [y, m, d] = txDateStr.split("-").map(Number), [hh, mm] = ($("tx-time").value || "12:00").split(":").map(Number);
-    await ctx.saveTx({ type: txType, amount, catId: selectedCatId, desc: $("tx-desc").value.trim(), timestamp: new Date(y, m - 1, d, hh || 0, mm || 0).getTime(), userId: ctx.state.user.uid, userName: ctx.state.user.name, userColor: ctx.state.user.color || "#38bdf8" }, editingId);
+    await ctx.saveTx({ type: txType, amount, catId: selectedCatId, desc: $("tx-desc").value.trim(), timestamp: new Date(y, m - 1, d, hh || 0, mm || 0).getTime(), userId: ctx.state.user.uid, userName: ctx.state.user.name, userColor: ctx.state.user.color || "#38bdf8" }, editingId, false);
     $("modal-tx").classList.add("hidden");
   };
 
   $("btn-repeat-tx").onclick = async () => {
     const amount = Math.max(0, Number($("direct-amount").value || 0)); if (amount <= 0) return;
-    await ctx.saveTx({ type: txType, amount, catId: selectedCatId, desc: $("tx-desc").value.trim(), timestamp: Date.now(), userId: ctx.state.user.uid, userName: ctx.state.user.name, userColor: ctx.state.user.color || "#38bdf8" }, null);
-    $("modal-tx").classList.add("hidden"); ctx.toast("🔁 Repetido hoy");
+    await ctx.saveTx({ type: txType, amount, catId: selectedCatId, desc: $("tx-desc").value.trim(), timestamp: Date.now(), userId: ctx.state.user.uid, userName: ctx.state.user.name, userColor: ctx.state.user.color || "#38bdf8" }, null, true);
+    $("modal-tx").classList.add("hidden");
   };
   $("btn-delete-tx").onclick = async () => { if (editingId) { await ctx.deleteTx(editingId); $("modal-tx").classList.add("hidden"); } };
 
@@ -135,7 +135,7 @@ export function openDayLedger(dk) {
   simDay.forEach(s => { const r = document.createElement("div"); r.className = "tx-item"; r.style.borderColor = "rgba(245,158,11,0.45)"; r.innerHTML = `<div><div style="font-size:13px;font-weight:700;">🔮 ${s.title}</div><div style="font-size:11px;color:var(--muted);">Simulado</div></div><div class="tabular" style="font-weight:700;color:var(--amber);">${s.type==="income"?"+":"-"}${fmtS(s.amount)}</div>`; w.appendChild(r); });
   if (!list.length && !schedDay.length && !simDay.length) w.innerHTML = `<div style="text-align:center;color:var(--muted);padding:16px;font-size:12.5px;">Sin gastos ni ingresos registrados este día</div>`;
 
-  $("btn-copy-cat-excel").onclick = () => showExcel(buildExcel(list), `📋 Movimientos ${titleDate}`);
+  $("btn-copy-cat-excel").onclick = () => showExcel(buildExcel(list), `📋 ${titleDate}`);
   $("modal-cat-ledger").style.zIndex = "100"; $("modal-cat-ledger").classList.remove("hidden");
 }
 
