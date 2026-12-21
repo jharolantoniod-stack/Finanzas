@@ -63,7 +63,7 @@
         <div class="kpi-box"><div class="kpi-label" id="lbl-period-net">Ahorro</div><div id="kpi-net" class="kpi-val tabular">S/ 0.00</div><div id="kpi-net-pct" style="font-size:10.5px;color:var(--muted);margin-top:2px;">0%</div></div>
         <div class="kpi-box"><div class="kpi-label">Flujo del Periodo</div><div style="font-size:13px;font-weight:700;margin-top:4px;" class="tabular"><span style="color:var(--green-bright);" id="kpi-inc">+S/ 0</span></div><div style="font-size:13px;font-weight:700;" class="tabular"><span style="color:var(--red);" id="kpi-exp">-S/ 0</span></div></div>
       </div>
-      <div style="margin-top:9px;padding:7px 9px;background:#0b0e14;border-radius:8px;font-size:11px;color:var(--muted);display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;">
+      <div style="margin-top:9px;padding:7px 9px;background:var(--bg);border-radius:8px;font-size:11px;color:var(--muted);display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;">
         <span id="kpi-free-real">Libre real: <strong style="color:var(--cyan);">S/ 0.00</strong></span><span id="period-vs-prev" class="tabular">--</span>
       </div>
     </div>
@@ -129,15 +129,29 @@
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;gap:6px;"><div style="font-size:14px;font-weight:800;">Resumen</div><div style="display:flex;gap:5px;"><button id="btn-wa-summary" class="btn btn-ghost btn-sm">💬 WhatsApp</button><button id="btn-export-all-text" class="btn btn-green btn-sm">📋 Excel</button></div></div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;"><select id="filter-cat"><option value="all">Todas</option></select><select id="filter-user"><option value="all">Todos</option></select></div>
         <input id="filter-search" type="search" placeholder="🔍 Buscar descripción o monto..." style="margin-bottom:10px;" />
-        <div style="display:flex;justify-content:space-between;padding:8px 10px;background:#0b0e14;border-radius:8px;font-size:12.5px;margin-bottom:10px;"><span>Ingresos: <strong id="rec-inc" style="color:var(--green-bright);" class="tabular">+S/ 0</strong></span><span>Gastos: <strong id="rec-exp" style="color:var(--red);" class="tabular">-S/ 0</strong></span></div>
+        <div style="display:flex;justify-content:space-between;padding:8px 10px;background:var(--bg);border-radius:8px;font-size:12.5px;margin-bottom:10px;"><span>Ingresos: <strong id="rec-inc" style="color:var(--green-bright);" class="tabular">+S/ 0</strong></span><span>Gastos: <strong id="rec-exp" style="color:var(--red);" class="tabular">-S/ 0</strong></span></div>
         <div id="history-list"></div>
       </div>
     </div>
     <div id="sched-view" class="hidden"><div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><div style="font-size:14px;font-weight:800;">📅 Pagos y Eventos</div><button id="btn-new-sched" class="btn btn-primary btn-sm">+ Agregar</button></div><p style="font-size:11.5px;color:var(--muted);margin:0 0 10px;">Pagos: aviso ámbar/rojo (entran en proyección). Eventos: verde 🟢.</p><div id="sched-list"></div></div></div>
-    <div id="proj-view" class="hidden"><div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;gap:6px;"><div style="font-size:14px;font-weight:800;">🔮 Proyección Combinada</div><div style="display:flex;gap:5px;"><button id="btn-rec-clear-sim" class="btn btn-red btn-sm">🗑️ Limpiar</button><button id="btn-rec-open-sim" class="btn btn-primary btn-sm">+ Simular</button></div></div><div id="rec-proj-summary" style="background:#0b0e14;border:1px solid var(--border);border-radius:10px;padding:9px 11px;font-size:12px;margin-bottom:10px;"></div><div id="rec-proj-list"></div></div></div>
+    <div id="proj-view" class="hidden"><div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;gap:6px;"><div style="font-size:14px;font-weight:800;">🔮 Proyección Combinada</div><div style="display:flex;gap:5px;"><button id="btn-rec-clear-sim" class="btn btn-red btn-sm">🗑️ Limpiar</button><button id="btn-rec-open-sim" class="btn btn-primary btn-sm">+ Simular</button></div></div><div id="rec-proj-summary" style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:9px 11px;font-size:12px;margin-bottom:10px;"></div><div id="rec-proj-list"></div></div></div>
   </main>
 
   <main id="tab-settings" class="section hidden">
+    <div class="card">
+      <div style="font-size:14px;font-weight:700;margin-bottom:8px;">🎨 Mi Tema (Colores y Letra)</div>
+      <div class="theme-swatches">
+        <button type="button" class="swatch-btn" data-th="dark" style="background:#131722;" title="TradingView">🌑</button>
+        <button type="button" class="swatch-btn" data-th="navy" style="background:#0f172a;" title="Azul Noche">🌌</button>
+        <button type="button" class="swatch-btn" data-th="forest" style="background:#0e1f18;" title="Bosque">🌿</button>
+        <button type="button" class="swatch-btn" data-th="wine" style="background:#1e1121;" title="Vino">🍷</button>
+        <button type="button" class="swatch-btn" data-th="light" style="background:#ffffff;color:#0f172a;" title="Claro">☀️</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">
+        <select id="sel-font"><option value="sys">Letra: Moderna</option><option value="round">Letra: Redondeada</option><option value="serif">Letra: Clásica</option><option value="mono">Letra: Terminal</option></select>
+        <select id="sel-fsize"><option value="14">Tamaño: Normal</option><option value="16">Tamaño: Mediana</option><option value="18">Tamaño: Grande</option></select>
+      </div>
+    </div>
     <div class="card"><div style="font-size:14px;font-weight:700;margin-bottom:7px;">🏦 Saldo / Capital Inicial (S/)</div><div style="display:flex;gap:6px;align-items:center;"><button type="button" id="btn-cap-sign" class="btn btn-ghost btn-sm" style="min-width:86px;padding:10px 8px;">+ A favor</button><input id="input-init-capital" type="number" inputmode="decimal" step="0.01" placeholder="Ej. 5000" /><button id="btn-save-capital" class="btn btn-primary">Guardar</button></div></div>
     <div class="card">
       <div style="font-size:14px;font-weight:700;margin-bottom:6px;">🔔 Notificaciones Telegram (Push)</div>
@@ -173,7 +187,7 @@
 
 <div id="modal-sim" class="modal-backdrop hidden"><div class="modal-sheet">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><button class="btn btn-ghost btn-sm" id="btn-close-sim">✕</button><div style="font-size:15px;font-weight:800;">🔮 Simulador del Mes</div><button id="btn-clear-sim" class="btn btn-red btn-sm">🗑️ Limpiar</button></div>
-  <div id="sim-modal-summary" style="background:#0b0e14;border:1px solid var(--border);border-radius:10px;padding:9px 11px;font-size:12px;margin-bottom:10px;"></div>
+  <div id="sim-modal-summary" style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:9px 11px;font-size:12px;margin-bottom:10px;"></div>
   <div class="seg-bar" style="margin-bottom:8px;"><button class="seg-btn active" id="sim-type-exp" style="background:var(--red);color:#fff;">📉 Gasto Simulado</button><button class="seg-btn" id="sim-type-inc">📈 Ingreso Simulado</button></div>
   <div style="display:grid;grid-template-columns:1fr 110px;gap:7px;margin-bottom:7px;"><input id="sim-title" type="text" placeholder="Concepto" maxlength="50" /><input id="sim-amount" type="number" inputmode="decimal" step="0.01" placeholder="S/" /></div>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:10px;"><button type="button" id="btn-sim-date" class="btn btn-ghost" style="font-size:13px;">📅 Fecha</button><button type="button" id="btn-add-sim" class="btn btn-primary">+ Simular</button></div>
@@ -196,6 +210,6 @@
 </div>
 
 <div id="modals-root"></div>
-<script type="module" src="./app.js?v=19"></script>
+<script type="module" src="./app.js?v=20"></script>
 </body>
 </html>
