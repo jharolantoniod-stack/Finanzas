@@ -45,10 +45,11 @@ export function formatCrosshairLabel(t, dailyInfoMap, hourly) {
 
 export function getThemeChartColors() {
   const cs = getComputedStyle(document.documentElement);
+  const isLight = ["light", "pastel"].includes(document.documentElement.dataset.theme);
   return {
     bg: cs.getPropertyValue("--panel").trim() || "#131722",
     txt: cs.getPropertyValue("--muted").trim() || "#848e9c",
-    grid: document.documentElement.dataset.theme === "light" ? "rgba(15,23,42,0.08)" : "rgba(42,46,57,0.45)",
+    grid: isLight ? "rgba(15,23,42,0.08)" : "rgba(42,46,57,0.45)",
     border: cs.getPropertyValue("--border").trim() || "#2a2e39"
   };
 }
