@@ -12,8 +12,7 @@ export function toDayKeyFromChart(t) {
 
 export function formatAxisLabel(t, full, hourly) {
   if (hourly && typeof t === "number") {
-    const d = new Date(t * 1000), dk = dayKey(d.getTime()), today = dayKey(Date.now()), yest = dayKey(Date.now() - 86400000);
-    const hm = fmtTime(d.getTime());
+    const d = new Date(t * 1000), dk = dayKey(d.getTime()), today = dayKey(Date.now()), yest = dayKey(Date.now() - 86400000), hm = fmtTime(d.getTime());
     if (dk === today) return full ? `Hoy ${hm}` : hm;
     if (dk === yest) return full ? `Ayer ${hm}` : `Ay ${hm}`;
     return full ? `${DOW[d.getDay()]} ${d.getDate()} ${hm}` : `${pad(d.getDate())}/${pad(d.getMonth()+1)}`;
@@ -44,13 +43,24 @@ export function formatCrosshairLabel(t, dailyInfoMap, hourly) {
   return base;
 }
 
+export function getThemeChartColors() {
+  const cs = getComputedStyle(document.documentElement);
+  return {
+    bg: cs.getPropertyValue("--panel").trim() || "#131722",
+    txt: cs.getPropertyValue("--muted").trim() || "#848e9c",
+    grid: document.documentElement.dataset.theme === "light" ? "rgba(15,23,42,0.08)" : "rgba(42,46,57,0.45)",
+    border: cs.getPropertyValue("--border").trim() || "#2a2e39"
+  };
+}
+
 export function baseOpts(w, h, fullAxis, dailyInfoMap, hourly = false) {
+  const c = getThemeChartColors();
   return {
     width: w, height: h,
-    layout: { attributionLogo: false, background: { color: "#131722" }, textColor: "#848e9c", fontSize: 11 },
-    grid: { vertLines: { color: "rgba(42,46,57,0.45)" }, horzLines: { color: "rgba(42,46,57,0.45)" } },
-    rightPriceScale: { borderColor: "#2a2e39", scaleMargins: { top: 0.14, bottom: 0.14 } },
-    timeScale: { borderColor: "#2a2e39", timeVisible: hourly, secondsVisible: false, tickMarkFormatter: t => formatAxisLabel(t, fullAxis, hourly) },
+    layout: { attributionLogo: false, background: { color: c.bg }, textColor: c.txt, fontSize: 11 },
+    grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
+    rightPriceScale: { borderColor: c.border, scaleMargins: { top: 0.14, bottom: 0.14 } },
+    timeScale: { borderColor: c.border, timeVisible: hourly, secondsVisible: false, tickMarkFormatter: t => formatAxisLabel(t, fullAxis, hourly) },
     crosshair: { mode: 1 },
     localization: { priceFormatter: p => `${p < 0 ? "-" : ""}S/ ${Math.abs(p).toFixed(0)}`, timeFormatter: t => formatCrosshairLabel(t, dailyInfoMap, hourly) }
   };
@@ -60,13 +70,9 @@ export function applyChartRange(chart, tfMode, startMs, hasProj, hourly = false)
   if (!chart) return;
   try {
     if (hourly) {
-      if (tfMode === "days") {
-        const from = Math.floor((Date.now() - 2 * 86400000) / 1000);
-        const to = Math.floor((Date.now() + (hasProj ? 2 * 86400000 : 3600000)) / 1000);
-        chart.timeScale().setVisibleRange({ from, to });
-      } else if (tfMode === "real") {
-        chart.timeScale().setVisibleRange({ from: Math.floor(startMs / 1000), to: Math.floor(Date.now() / 1000) + 3600 });
-      } else chart.timeScale().fitContent();
+      if (tfMode === "days") chart.timeScale().setVisibleRange({ from: Math.floor((Date.now() - 2 * 86400000) / 1000), to: Math.floor((Date.now() + (hasProj ? 2 * 86400000 : 3600000)) / 1000) });
+      else if (tfMode === "real") chart.timeScale().setVisibleRange({ from: Math.floor(startMs / 1000), to: Math.floor(Date.now() / 1000) + 3600 });
+      else chart.timeScale().fitContent();
       return;
     }
     if (tfMode === "days") chart.timeScale().setVisibleRange({ from: dayKey(Date.now() - 6 * 86400000), to: hasProj ? dayKey(Date.now() + 3 * 86400000) : dayKey(Date.now()) });
@@ -77,7 +83,7 @@ export function applyChartRange(chart, tfMode, startMs, hasProj, hourly = false)
 
 export function applyPipGrid(chart, series, plArr, data, step, currentHorizon, projBounds) {
   plArr.forEach(pl => series.removePriceLine(pl)); plArr.length = 0;
-  if (step === "auto" || !data.length) { chart.applyOptions({ grid: { horzLines: { visible: true, color: "rgba(42,46,57,0.45)" } } }); return; }
+  if (step === "auto" || !data.length) { const c = getThemeChartColors(); chart.applyOptions({ grid: { horzLines: { visible: true, color: c.grid } } }); return; }
   let ef = Number(step), vals = data.map(d => d.value), min = Math.min(...vals), max = Math.max(...vals);
   if (currentHorizon !== null) { min = Math.min(min, currentHorizon); max = Math.max(max, currentHorizon); }
   if (projBounds) { min = Math.min(min, projBounds.min); max = Math.max(max, projBounds.max); }
@@ -85,6 +91,6 @@ export function applyPipGrid(chart, series, plArr, data, step, currentHorizon, p
   while ((max - min) / ef > 28) ef *= 2;
   chart.applyOptions({ grid: { horzLines: { visible: false } } });
   for (let v = Math.floor(min / ef) * ef; v <= Math.ceil(max / ef) * ef; v += ef) {
-    plArr.push(series.createPriceLine({ price: v, color: "rgba(132,142,156,0.22)", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" }));
+    plArr.push(series.createPriceLine({ price: v, color: "rgba(132,142,156,0.25)", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "" }));
   }
 }
