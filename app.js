@@ -1,3 +1,4 @@
+
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
 import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
 import { getFirestore, collection, doc, setDoc, getDoc, addDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
@@ -49,8 +50,9 @@ function showBigConfirm(icon, title, sub, color = "var(--green-bright)") {
 let app, auth, db, capSign = 1, lastEffTheme = "";
 const state = {
   user: null, usersMap: {}, chartTf: "auto", timeframe: "month", periodOffset: 0, recTimeframe: "month", recOffset: 0,
-  annualYear: new Date().getFullYear(), pipStep: "auto", hourlyMode: false, trendMode: "groups", distMode: "cats", donutMode: "exp",
-  showProjection: true, includeSchedInProj: true, activeTrendFilters: new Set(["diario", "principal", "secundario"]),
+  annualYear: new Date().getFullYear(), pipStep: "auto", hourlyMode: false, maEnabled: false, maDays: 7,
+  trendMode: "groups", distMode: "cats", donutMode: "exp", showProjection: true, includeSchedInProj: true,
+  activeTrendFilters: new Set(["diario", "principal", "secundario"]),
   initialCapital: 0, stopLossLimit: null, quickAmounts: [2.5, 10, 20, 50],
   tgToken: "", tgNotifyMovs: true, theme: { color: "dark", font: "sys", size: "1" },
   categories: [...DEFAULT_CATS], movements: [], scheduled: [], simulated: [], notes: []
@@ -59,13 +61,8 @@ const state = {
 function applyUserTheme(th) {
   const t = th || state.theme || { color: "dark", font: "sys", size: "1" }, sc = SCALE_MAP[String(t.size)] || "1";
   state.theme = { color: t.color || "dark", font: t.font || "sys", size: sc };
-
-  const alertLvl = getPaymentAlertLevel(state);
-  const isLightBase = state.theme.color === "light" || state.theme.color === "pastel";
-  const effColor = alertLvl === "red" ? (isLightBase ? "alert-red-light" : "alert-red")
-    : alertLvl === "amber" ? (isLightBase ? "alert-amber-light" : "alert-amber")
-    : state.theme.color;
-
+  const alertLvl = getPaymentAlertLevel(state), isLightBase = state.theme.color === "light" || state.theme.color === "pastel";
+  const effColor = alertLvl === "red" ? (isLightBase ? "alert-red-light" : "alert-red") : alertLvl === "amber" ? (isLightBase ? "alert-amber-light" : "alert-amber") : state.theme.color;
   if (effColor && effColor !== "dark") document.documentElement.dataset.theme = effColor;
   else delete document.documentElement.dataset.theme;
   document.documentElement.style.setProperty("--font-main", FONTS[state.theme.font] || FONTS.sys);
@@ -87,11 +84,11 @@ applyUserTheme(JSON.parse(localStorage.getItem("fv_theme_local") || "null") || s
 
 function showLogin() { $("login-screen").classList.remove("hidden"); $("app-shell").classList.add("hidden"); }
 function showApp() { $("login-screen").classList.add("hidden"); $("app-shell").classList.remove("hidden"); initCharts(openDayLedger, state.hourlyMode); renderAll(); }
-function saveDemo() { if (IS_DEMO) localStorage.setItem("fv_demo_data", JSON.stringify({ initialCapital: state.initialCapital, stopLossLimit: state.stopLossLimit, quickAmounts: state.quickAmounts, tgToken: state.tgToken, tgNotifyMovs: state.tgNotifyMovs, theme: state.theme, categories: state.categories, movements: state.movements, scheduled: state.scheduled, simulated: state.simulated, notes: state.notes, usersMap: state.usersMap })); }
+function saveDemo() { if (IS_DEMO) localStorage.setItem("fv_demo_data", JSON.stringify({ initialCapital: state.initialCapital, stopLossLimit: state.stopLossLimit, quickAmounts: state.quickAmounts, tgToken: state.tgToken, tgNotifyMovs: state.tgNotifyMovs, maEnabled: state.maEnabled, maDays: state.maDays, theme: state.theme, categories: state.categories, movements: state.movements, scheduled: state.scheduled, simulated: state.simulated, notes: state.notes, usersMap: state.usersMap })); }
 
 async function saveConfig() {
   if (IS_DEMO) { saveDemo(); return renderAll(); }
-  await setDoc(doc(db, "portfolios", PID, "meta", "config"), { initialCapital: state.initialCapital, stopLossLimit: state.stopLossLimit, quickAmounts: state.quickAmounts, tgToken: state.tgToken, tgNotifyMovs: state.tgNotifyMovs, categories: state.categories }, { merge: true });
+  await setDoc(doc(db, "portfolios", PID, "meta", "config"), { initialCapital: state.initialCapital, stopLossLimit: state.stopLossLimit, quickAmounts: state.quickAmounts, tgToken: state.tgToken, tgNotifyMovs: state.tgNotifyMovs, maEnabled: state.maEnabled, maDays: state.maDays, categories: state.categories }, { merge: true });
 }
 
 async function saveTx(payload, editingId, isRepeat = false) {
@@ -220,6 +217,8 @@ async function startCloud(fbUser) {
       if (d.stopLossLimit !== undefined) state.stopLossLimit = d.stopLossLimit === null ? null : Number(d.stopLossLimit);
       if (Array.isArray(d.quickAmounts) && d.quickAmounts.length === 4) state.quickAmounts = d.quickAmounts.map(Number);
       if (d.tgToken !== undefined) state.tgToken = d.tgToken; if (d.tgNotifyMovs !== undefined) state.tgNotifyMovs = d.tgNotifyMovs;
+      if (d.maEnabled !== undefined) state.maEnabled = Boolean(d.maEnabled);
+      if (d.maDays !== undefined) state.maDays = Number(d.maDays);
       if (Array.isArray(d.categories) && d.categories.length) state.categories = d.categories;
     } else setDoc(doc(db, "portfolios", PID, "meta", "config"), { initialCapital: state.initialCapital, stopLossLimit: state.stopLossLimit, quickAmounts: state.quickAmounts, categories: state.categories });
     renderAll();
