@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Lora:wght@600;700&family=Nunito:wght@600;800&display=swap" />
-  <link rel="stylesheet" href="./styles.css?v=22" />
+  <link rel="stylesheet" href="./styles.css?v=23" />
   <title>Finanzas de Pareja S/</title>
   <script src="https://unpkg.com/lightweight-charts@4.2.2/dist/lightweight-charts.standalone.production.js"></script>
 </head>
@@ -119,13 +119,8 @@
       <div id="user-split-summary" style="display:flex;justify-content:center;flex-wrap:wrap;gap:10px;font-size:11px;color:var(--muted);margin-bottom:10px;"></div>
       <div id="dist-list"></div>
     </div>
-
     <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-        <button id="btn-yr-prev" class="btn btn-ghost btn-sm">◀</button>
-        <strong id="yr-title-lbl" style="font-size:13px;">📊 Comparativa 2026 (Ene - Dic)</strong>
-        <button id="btn-yr-next" class="btn btn-ghost btn-sm">▶</button>
-      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><button id="btn-yr-prev" class="btn btn-ghost btn-sm">◀</button><strong id="yr-title-lbl" style="font-size:13px;">📊 Comparativa 2026 (Ene - Dic)</strong><button id="btn-yr-next" class="btn btn-ghost btn-sm">▶</button></div>
       <div id="yr-bars-grid" class="yr-grid"></div>
       <div id="yr-bar-info" style="font-size:11.5px;color:var(--muted);text-align:center;margin-top:8px;" class="tabular"></div>
     </div>
@@ -144,7 +139,7 @@
         <div id="history-list"></div>
       </div>
     </div>
-    <div id="sched-view" class="hidden"><div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><div style="font-size:14px;font-weight:800;">📅 Pagos y Eventos</div><button id="btn-new-sched" class="btn btn-primary btn-sm">+ Agregar</button></div><p style="font-size:11.5px;color:var(--muted);margin:0 0 10px;">Pagos: aviso ámbar/rojo (entran en proyección). Eventos: verde 🟢.</p><div id="sched-list"></div></div></div>
+    <div id="sched-view" class="hidden"><div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><div style="font-size:14px;font-weight:800;">📅 Pagos y Eventos</div><button id="btn-new-sched" class="btn btn-primary btn-sm">+ Agregar</button></div><p style="font-size:11.5px;color:var(--muted);margin:0 0 10px;">Pagos: aviso ámbar/rojo (teñirán la app al acercarse). Eventos: verde 🟢.</p><div id="sched-list"></div></div></div>
     <div id="proj-view" class="hidden"><div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;gap:6px;"><div style="font-size:14px;font-weight:800;">🔮 Proyección Combinada</div><div style="display:flex;gap:5px;"><button id="btn-rec-clear-sim" class="btn btn-red btn-sm">🗑️ Limpiar</button><button id="btn-rec-open-sim" class="btn btn-primary btn-sm">+ Simular</button></div></div><div id="rec-proj-summary" style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:9px 11px;font-size:12px;margin-bottom:10px;"></div><div id="rec-proj-list"></div></div></div>
   </main>
 
@@ -162,10 +157,7 @@
         <button type="button" class="swatch-btn" data-th="light" style="background:#ffffff;color:#0f172a;" title="Claro">☀️</button>
         <button type="button" class="swatch-btn" data-th="pastel" style="background:#fce7f3;color:#831843;" title="Rosa Pastel">🌸</button>
       </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;">
-        <select id="sel-font"><option value="sys">Letra: Moderna</option><option value="round">Letra: Redondeada</option><option value="serif">Letra: Clásica</option><option value="mono">Letra: Terminal</option></select>
-        <select id="sel-fsize"><option value="1">Tamaño: Normal</option><option value="1.08">Tamaño: Mediana</option><option value="1.18">Tamaño: Grande</option></select>
-      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;"><select id="sel-font"><option value="sys">Letra: Moderna</option><option value="round">Letra: Redondeada</option><option value="serif">Letra: Clásica</option><option value="mono">Letra: Terminal</option></select><select id="sel-fsize"><option value="1">Tamaño: Normal</option><option value="1.08">Tamaño: Mediana</option><option value="1.18">Tamaño: Grande</option></select></div>
     </div>
     <div class="card"><div style="font-size:14px;font-weight:700;margin-bottom:7px;">🏦 Saldo / Capital Inicial (S/)</div><div style="display:flex;gap:6px;align-items:center;"><button type="button" id="btn-cap-sign" class="btn btn-ghost btn-sm" style="min-width:86px;padding:10px 8px;">+ A favor</button><input id="input-init-capital" type="number" inputmode="decimal" step="0.01" placeholder="Ej. 5000" /><button id="btn-save-capital" class="btn btn-primary">Guardar</button></div></div>
     <div class="card">
@@ -190,12 +182,16 @@
   </nav>
 </div>
 
+<!-- MODAL ANOTAR / EDITAR (MONTO + DESCRIPCIÓN ARRIBA + AUTOCOMPLETADO) -->
 <div id="modal-tx" class="modal-backdrop hidden"><div class="modal-sheet">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;gap:8px;"><button class="btn btn-ghost btn-sm" id="btn-close-tx">✕</button><div id="tx-modal-title" style="font-size:15px;font-weight:800;">Anotar Movimiento</div><button id="btn-save-tx" class="btn btn-primary btn-sm" style="padding:7px 14px;">✔ Guardar</button></div>
   <div class="seg-bar" style="margin-bottom:8px;"><button class="seg-btn active" id="type-expense" style="background:var(--red);color:#fff;">📉 Gasto (-)</button><button class="seg-btn" id="type-income">📈 Ingreso (+)</button></div>
-  <input id="direct-amount" type="number" inputmode="decimal" step="0.01" placeholder="S/ 0.00" style="font-size:26px;font-weight:800;text-align:center;padding:10px;" />
+  <div class="tx-top-row">
+    <input id="direct-amount" type="number" inputmode="decimal" step="0.01" placeholder="S/ 0.00" style="font-size:21px;font-weight:800;text-align:center;padding:10px 6px;" />
+    <input id="tx-desc" type="text" placeholder="Descripción..." maxlength="80" autocomplete="off" />
+  </div>
+  <div id="desc-suggest" class="desc-suggest hidden"></div>
   <div id="quick-amt-bar" class="quick-amt-bar"></div><div id="tx-cat-grid" class="emoji-grid"></div>
-  <div style="margin-top:8px;"><input id="tx-desc" type="text" placeholder="Descripción corta..." maxlength="80" /></div>
   <div style="display:grid;grid-template-columns:1fr 110px;gap:7px;margin-top:8px;"><button type="button" id="btn-pick-date" class="btn btn-ghost" style="justify-content:flex-start;font-size:13px;">📅 Hoy</button><input id="tx-time" type="time" style="font-size:13px;text-align:center;" /></div>
   <div style="display:flex;gap:7px;margin-top:10px;"><button id="btn-delete-tx" class="btn btn-red hidden" style="flex:1;">🗑️ Eliminar</button><button id="btn-repeat-tx" class="btn btn-ghost hidden" style="flex:2;">🔁 Repetir hoy</button></div>
 </div></div>
@@ -217,14 +213,10 @@
 </div></div>
 
 <div id="big-confirm" class="big-confirm hidden">
-  <div id="big-confirm-card" class="big-confirm-card">
-    <div id="bc-icon" style="font-size:44px;margin-bottom:6px;">✅</div>
-    <div id="bc-title" style="font-size:18px;font-weight:800;">¡Guardado!</div>
-    <div id="bc-sub" class="tabular" style="font-size:14px;color:var(--cyan);margin-top:6px;"></div>
-  </div>
+  <div id="big-confirm-card" class="big-confirm-card"><div id="bc-icon" style="font-size:44px;margin-bottom:6px;">✅</div><div id="bc-title" style="font-size:18px;font-weight:800;">¡Guardado!</div><div id="bc-sub" class="tabular" style="font-size:14px;color:var(--cyan);margin-top:6px;"></div></div>
 </div>
 
 <div id="modals-root"></div>
-<script type="module" src="./app.js?v=22"></script>
+<script type="module" src="./app.js?v=23"></script>
 </body>
 </html>
