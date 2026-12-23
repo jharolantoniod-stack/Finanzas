@@ -5,7 +5,7 @@ import { firebaseConfig } from './firebase-config.js';
 import { injectModals } from './templates.js';
 import { MACRO_GROUPS, fmtS, fmtTime, dayKey, prettyDayLabel, getPeriodRanges, getMonthCloseAndBalance, initCharts, renderChartsTab, openFullscreenChart, applyThemeToCharts } from './charts.js';
 import { renderDonutTab, renderAnnualBars } from './donuts.js';
-import { renderScheduledUI, openSchedModal } from './sched.js';
+import { renderScheduledUI, openSchedModal, getPaymentAlertLevel } from './sched.js';
 import { renderNotesUI, openNotesModal } from './notes.js';
 import { initModals, openTxModal, openCategoryLedger, openDayLedger, openCatModal, showExcel, renderSimModal, renderProjectionPanel } from './modals.js';
 import { openCalendar } from './calendar.js';
@@ -46,7 +46,7 @@ function showBigConfirm(icon, title, sub, color = "var(--green-bright)") {
   ov.onclick = close; window._bct = setTimeout(close, 1600);
 }
 
-let app, auth, db, capSign = 1;
+let app, auth, db, capSign = 1, lastEffTheme = "";
 const state = {
   user: null, usersMap: {}, chartTf: "auto", timeframe: "month", periodOffset: 0, recTimeframe: "month", recOffset: 0,
   annualYear: new Date().getFullYear(), pipStep: "auto", hourlyMode: false, trendMode: "groups", distMode: "cats", donutMode: "exp",
@@ -59,14 +59,21 @@ const state = {
 function applyUserTheme(th) {
   const t = th || state.theme || { color: "dark", font: "sys", size: "1" }, sc = SCALE_MAP[String(t.size)] || "1";
   state.theme = { color: t.color || "dark", font: t.font || "sys", size: sc };
-  if (state.theme.color !== "dark") document.documentElement.dataset.theme = state.theme.color;
+
+  const alertLvl = getPaymentAlertLevel(state);
+  const isLightBase = state.theme.color === "light" || state.theme.color === "pastel";
+  const effColor = alertLvl === "red" ? (isLightBase ? "alert-red-light" : "alert-red")
+    : alertLvl === "amber" ? (isLightBase ? "alert-amber-light" : "alert-amber")
+    : state.theme.color;
+
+  if (effColor && effColor !== "dark") document.documentElement.dataset.theme = effColor;
   else delete document.documentElement.dataset.theme;
   document.documentElement.style.setProperty("--font-main", FONTS[state.theme.font] || FONTS.sys);
   document.documentElement.style.setProperty("--font-scale", sc);
   document.querySelectorAll(".swatch-btn").forEach(b => b.classList.toggle("active", b.dataset.th === state.theme.color));
   if ($("sel-font")) $("sel-font").value = state.theme.font;
   if ($("sel-fsize")) $("sel-fsize").value = sc;
-  applyThemeToCharts();
+  if (lastEffTheme !== effColor) { lastEffTheme = effColor; applyThemeToCharts(); }
 }
 
 async function saveUserTheme(th) {
@@ -217,7 +224,7 @@ async function startCloud(fbUser) {
     } else setDoc(doc(db, "portfolios", PID, "meta", "config"), { initialCapital: state.initialCapital, stopLossLimit: state.stopLossLimit, quickAmounts: state.quickAmounts, categories: state.categories });
     renderAll();
   });
-  onSnapshot(collection(db, "portfolios", PID, "users"), s => { state.usersMap = {}; s.forEach(d => { state.usersMap[d.id] = d.data(); if (d.id === state.user.uid) { state.user = d.data(); if (state.user.theme) applyUserTheme(state.user.theme); } }); renderAll(); });
+  onSnapshot(collection(db, "portfolios", PID, "users"), s => { state.usersMap = {}; s.forEach(d => { state.usersMap[d.id] = d.data(); if (d.id === state.user.uid) { state.user = d.data(); if (state.user.theme) state.theme = state.user.theme; } }); renderAll(); });
   onSnapshot(query(collection(db, "portfolios", PID, "movements"), orderBy("timestamp", "asc")), s => { state.movements = s.docs.map(d => ({ id: d.id, ...d.data() })); renderAll(); });
   onSnapshot(collection(db, "portfolios", PID, "scheduled"), s => { state.scheduled = s.docs.map(d => ({ id: d.id, ...d.data() })); renderAll(); });
   onSnapshot(collection(db, "portfolios", PID, "simulated"), s => { state.simulated = s.docs.map(d => ({ id: d.id, ...d.data() })); renderAll(); });
@@ -230,19 +237,20 @@ function startDemo(name = "Esposo") {
   const saved = JSON.parse(localStorage.getItem("fv_demo_data") || "null");
   if (saved) Object.assign(state, saved);
   else {
-    const now = Date.now(), day = 86400000, d3 = new Date(now + 3 * day), p = n => String(n).padStart(2, "0");
+    const now = Date.now(), day = 86400000, d2 = new Date(now + 2 * day), p = n => String(n).padStart(2, "0");
     state.initialCapital = 2500; state.stopLossLimit = 1800;
     state.usersMap = { u1: { uid: "u1", name: "Él", color: "#38bdf8" }, u2: { uid: "u2", name: "Ella", color: "#ec4899" } };
     state.movements = [{ id: "m1", type: "expense", amount: 120, catId: "servicios", desc: "Luz", timestamp: now - day, userId: "u1", userName: "Él", userColor: "#38bdf8" }, { id: "m2", type: "expense", amount: 25, catId: "comida", desc: "Menú", timestamp: now - 7200000, userId: "u2", userName: "Ella", userColor: "#ec4899" }];
-    state.scheduled = [{ id: "s1", kind: "pay", title: "Internet", amount: 89, dueDate: `${d3.getFullYear()}-${p(d3.getMonth()+1)}-${p(d3.getDate())}`, catId: "servicios", freq: "monthly", active: true }];
+    state.scheduled = [{ id: "s1", kind: "pay", title: "Internet", amount: 89, dueDate: `${d2.getFullYear()}-${p(d2.getMonth()+1)}-${p(d2.getDate())}`, catId: "servicios", freq: "monthly", active: true }];
     state.simulated = []; state.notes = []; saveDemo();
   }
   state.user = state.usersMap.u1 || { uid: "u1", name, color: "#38bdf8" };
-  $("active-user-name").textContent = state.user.name; applyUserTheme(state.theme); showApp();
+  $("active-user-name").textContent = state.user.name; showApp();
 }
 
 function renderAll() {
   if (!state.user) return;
+  applyUserTheme(state.theme);
   renderScheduledUI(state, ctxObj); renderNotesUI(state, ctxObj); renderChartsTab(state); renderDonutTab(state, openCategoryLedger);
   renderRecords(); renderSettings(); renderSimModal(); renderProjectionPanel($("rec-proj-summary"), $("rec-proj-list"));
 }
