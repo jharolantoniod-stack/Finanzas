@@ -25,7 +25,6 @@ export function renderCapitalReport({ state, start, startBal, curBal, mStartBal,
     const maxInc = periodIncMovs.reduce((a, b) => Number(b.amount) > Number(a.amount) ? b : a);
     lines.push({ icon: "💚", text: `<strong>Ingreso más fuerte de ${label}:</strong> El <strong>${fmtDate(maxInc.timestamp)}</strong> por <strong style="color:var(--green-bright);">+${fmtS(maxInc.amount)}</strong>${maxInc.desc ? ` ("${maxInc.desc}")` : ""}.` });
   }
-
   if (periodExpMovs.length) {
     const maxTx = periodExpMovs.reduce((a, b) => Number(b.amount) > Number(a.amount) ? b : a);
     const mc = state.categories.find(c => c.id === maxTx.catId) || topCat;
@@ -44,41 +43,34 @@ export function renderCapitalReport({ state, start, startBal, curBal, mStartBal,
     lines.push({ icon: topCat.emoji, text: `<strong>Categoría principal:</strong> ${topCat.name} representa el <strong>${(pExp > 0 ? (topE[1] / pExp) * 100 : 0).toFixed(0)}%</strong> (${fmtS(topE[1])}).` });
   }
 
-  // Bloque conectado con Proyección Mensual
-  const { projectedEndBal, autoItems, autoTotal, simNet } = projData;
-  const simCount = (state.simulated || []).length;
-  if (autoItems.length || simCount) {
-    const projDiffMonth = projectedEndBal - mStartBal;
-    const projPctMonth = Math.abs(mStartBal) > 0 ? (projDiffMonth / Math.abs(mStartBal)) * 100 : 0;
-    lines.push({
-      icon: "🔮",
-      text: `<strong>Proyección fin de mes:</strong> Con ${autoItems.length} pagos prog. (-${fmtS(autoTotal)}) y ${simCount} simulados (${simNet >= 0 ? "+" : ""}${fmtS(simNet)}), cerrarían en <strong style="color:var(--amber);">${fmtS(projectedEndBal)}</strong> (${projDiffMonth >= 0 ? "+" : ""}${fmtS(projDiffMonth)} / ${projPctMonth >= 0 ? "+" : ""}${projPctMonth.toFixed(1)}% en el mes).`
-    });
+  const { monthEndBal, projectedEndBal, projEndStr, monthEndStr, autoItems, autoTotal, simNet } = projData;
+  const simMonthCount = (state.simulated || []).filter(s => (s.date || monthEndStr) <= monthEndStr).length;
+  if (autoItems.length || simMonthCount || projEndStr > monthEndStr) {
+    const pmDiff = monthEndBal - mStartBal, pmPct = Math.abs(mStartBal) > 0 ? (pmDiff / Math.abs(mStartBal)) * 100 : 0;
+    let pTxt = `<strong>Cierre proyectado de este mes:</strong> Con ${autoItems.length} pagos prog. (-${fmtS(autoTotal)}) y ${simMonthCount} simulados (${simNet>=0?"+":""}${fmtS(simNet)}), cerrarían en <strong style="color:var(--cyan);">${fmtS(monthEndBal)}</strong> (${pmDiff>=0?"+":""}${fmtS(pmDiff)} / ${pmPct>=0?"+":""}${pmPct.toFixed(1)}%).`;
+    if (projEndStr > monthEndStr) pTxt += ` Al <strong>${projEndStr.split("-").reverse().join("/")}</strong> llegarían a <strong style="color:var(--amber);">${fmtS(projectedEndBal)}</strong>.`;
+    lines.push({ icon: "🔮", text: pTxt });
   }
 
-  // Sugerencia inteligente unificada (Real + Proyección + Stop Loss)
   const daysEl = Math.max(1, Math.ceil((Date.now() - start) / 86400000)), avgDaily = pExp / daysEl;
   const maxSimExp = (state.simulated || []).filter(s => s.type === "expense").sort((a, b) => Number(b.amount) - Number(a.amount))[0];
   let sug = `Ritmo diario actual: <strong>${fmtS(avgDaily)}/día</strong>.`;
 
   if (horizon !== null) {
-    if (curBal > horizon && projectedEndBal <= horizon) {
-      sug = `⚠️ <strong>Alerta temprana:</strong> Hoy están ${fmtS(curBal - horizon)} arriba del Stop Loss, pero con sus pagos pendientes/simulados cerrarían debajo (${fmtS(projectedEndBal)}).`;
+    if (curBal > horizon && monthEndBal <= horizon) {
+      sug = `⚠️ <strong>Alerta temprana:</strong> Hoy están ${fmtS(curBal - horizon)} arriba del límite, pero con sus pagos pendientes/simulados de este mes cerrarían debajo (${fmtS(monthEndBal)}).`;
       if (maxSimExp) sug += ` Si posponen "${maxSimExp.title}" (${fmtS(maxSimExp.amount)}), mejorarían el cierre.`;
-    } else if (projectedEndBal <= horizon && horizon > mStartBal) {
-      sug = `Con la proyección actual faltarían ${fmtS(horizon - projectedEndBal)} para su meta (${fmtS(horizon)}). Prioricen reducir ${topCat.name} o buscar ingresos extras.`;
-    } else if (projectedEndBal <= horizon) {
-      sug = `La proyección cierra por debajo del límite (${fmtS(horizon)}). Conviene recortar en ${topCat.name}${maxSimExp ? ` o quitar "${maxSimExp.title}"` : ""}.`;
+    } else if (monthEndBal <= horizon && horizon > mStartBal) {
+      sug = `Con la proyección de este mes faltarían ${fmtS(horizon - monthEndBal)} para su meta (${fmtS(horizon)}). Prioricen reducir ${topCat.name} o sumar ingresos.`;
+    } else if (monthEndBal <= horizon) {
+      sug = `La proyección del mes cierra por debajo del límite (${fmtS(horizon)}). Conviene recortar en ${topCat.name}${maxSimExp ? ` o quitar "${maxSimExp.title}"` : ""}.`;
     } else {
       const daysLeft = Math.max(1, new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate() - new Date().getDate() + 1);
       const realMargen = (curBal - pendBills) - horizon;
-      sug = `✅ ¡Buen panorama! Incluso con su proyección cerrarían ${fmtS(projectedEndBal - horizon)} arriba del límite. Margen real hoy (sin pagos prog.): <strong>${fmtS(Math.max(0, realMargen) / daysLeft)}/día</strong>.`;
+      sug = `✅ ¡Buen panorama! Este mes cerrarían ${fmtS(monthEndBal - horizon)} arriba del límite. Margen real hoy (sin pagos prog.): <strong>${fmtS(Math.max(0, realMargen) / daysLeft)}/día</strong>.`;
     }
-  } else if (prevExp > 0 && pExp < prevExp * 0.9) {
-    sug += ` ¡Llevan un ${(((prevExp - pExp) / prevExp) * 100).toFixed(0)}% menos de gasto que ${prevLabel}!`;
-  } else if (pInc > pExp) {
-    sug += ` Están ahorrando el ${((1 - pExp / pInc) * 100).toFixed(0)}% de lo ingresado.`;
-  }
+  } else if (prevExp > 0 && pExp < prevExp * 0.9) sug += ` ¡Llevan un ${(((prevExp - pExp) / prevExp) * 100).toFixed(0)}% menos de gasto que ${prevLabel}!`;
+  else if (pInc > pExp) sug += ` Están ahorrando el ${((1 - pExp / pInc) * 100).toFixed(0)}% de lo ingresado.`;
 
   lines.push({ icon: "💡", text: `<strong>Sugerencia:</strong> ${sug}`, isSug: true });
   box.innerHTML = lines.map(l => `<div class="report-row ${l.isSug ? "suggestion" : ""}"><span class="report-icon">${l.icon}</span><div>${l.text}</div></div>`).join("");
