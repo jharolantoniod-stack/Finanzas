@@ -2,24 +2,21 @@ import { MACRO_GROUPS, fmtS, fmtDate, fmtTime, dayKey, getPeriodRanges, getMonth
 import { openCalendar } from './calendar.js';
 
 const $ = id => document.getElementById(id);
-const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
 
 let ctx, editingId = null, editingCatId = null, txType = "expense", selectedCatId = "comida", txDateStr = "", slDir = -1;
 let simType = "expense", simDateStr = dayKey(Date.now()), isSavingTx = false, isSavingSim = false;
 
 export function initModals(appCtx) {
   ctx = appCtx;
-  on("type-expense", () => setTxType("expense"));
-  on("type-income", () => setTxType("income"));
-  on("btn-open-add", () => openTxModal(null));
-  on("btn-close-tx", () => $("modal-tx")?.classList.add("hidden"));
-  on("btn-pick-date", () => openCalendar(txDateStr, ds => { txDateStr = ds; updateDateBtn(); }));
-  if ($("tx-desc")) {
-    $("tx-desc").addEventListener("input", renderDescSuggestions);
-    $("tx-desc").addEventListener("focus", renderDescSuggestions);
-  }
+  $("type-expense").onclick = () => setTxType("expense");
+  $("type-income").onclick = () => setTxType("income");
+  $("btn-open-add").onclick = () => openTxModal(null);
+  $("btn-close-tx").onclick = () => $("modal-tx").classList.add("hidden");
+  $("btn-pick-date").onclick = () => openCalendar(txDateStr, ds => { txDateStr = ds; updateDateBtn(); });
+  $("tx-desc").addEventListener("input", renderDescSuggestions);
+  $("tx-desc").addEventListener("focus", renderDescSuggestions);
 
-  on("btn-save-tx", () => {
+  $("btn-save-tx").onclick = () => {
     if (isSavingTx) return;
     const amount = Math.max(0, Number($("direct-amount").value || 0));
     if (amount <= 0) return ctx.toast("Ingresa un monto mayor a 0");
@@ -29,59 +26,60 @@ export function initModals(appCtx) {
     const eid = editingId;
     $("modal-tx").classList.add("hidden");
     ctx.saveTx(payload, eid, false).finally(() => { isSavingTx = false; });
-  });
+  };
 
-  on("btn-repeat-tx", () => {
+  $("btn-repeat-tx").onclick = () => {
     if (isSavingTx) return;
     const amount = Math.max(0, Number($("direct-amount").value || 0)); if (amount <= 0) return;
     isSavingTx = true;
     const payload = { type: txType, amount, catId: selectedCatId, desc: $("tx-desc").value.trim(), timestamp: Date.now(), userId: ctx.state.user.uid, userName: ctx.state.user.name, userColor: ctx.state.user.color || "#38bdf8" };
     $("modal-tx").classList.add("hidden");
     ctx.saveTx(payload, null, true).finally(() => { isSavingTx = false; });
-  });
-  on("btn-delete-tx", () => { if (!editingId) return; const id = editingId; $("modal-tx").classList.add("hidden"); ctx.deleteTx(id); });
+  };
+  $("btn-delete-tx").onclick = () => { if (!editingId) return; const id = editingId; $("modal-tx").classList.add("hidden"); ctx.deleteTx(id); };
 
-  on("btn-toggle-ma", () => {
-    if (!$("modal-ma")) return ctx.toast("Recarga la página para ver MA");
+  // Media Móvil (MA) Compartida
+  $("btn-toggle-ma").onclick = () => {
     $("ma-days-input").value = ctx.state.maDays || 7;
-    $("btn-ma-off")?.classList.toggle("hidden", !ctx.state.maEnabled);
+    $("btn-ma-off").classList.toggle("hidden", !ctx.state.maEnabled);
     $("modal-ma").classList.remove("hidden");
-  });
-  on("btn-close-ma", () => $("modal-ma")?.classList.add("hidden"));
-  document.querySelectorAll(".ma-preset").forEach(b => { b.onclick = () => { if ($("ma-days-input")) $("ma-days-input").value = b.dataset.d; }; });
-  on("btn-ma-save", async () => {
+  };
+  $("btn-close-ma").onclick = () => $("modal-ma").classList.add("hidden");
+  document.querySelectorAll(".ma-preset").forEach(b => b.onclick = () => { $("ma-days-input").value = b.dataset.d; });
+  $("btn-ma-save").onclick = async () => {
     const d = Math.max(2, Math.min(180, Math.round(Number($("ma-days-input").value || 7))));
     ctx.state.maEnabled = true; ctx.state.maDays = d;
     $("modal-ma").classList.add("hidden");
     await ctx.saveConfig(); ctx.toast(`〰️ Media Móvil (${d} días) activada`);
-  });
-  on("btn-ma-off", async () => {
-    ctx.state.maEnabled = false; $("modal-ma").classList.add("hidden");
+  };
+  $("btn-ma-off").onclick = async () => {
+    ctx.state.maEnabled = false;
+    $("modal-ma").classList.add("hidden");
     await ctx.saveConfig(); ctx.toast("Media Móvil apagada");
-  });
+  };
 
-  const setSimType = t => { simType = t; if ($("sim-type-exp")) $("sim-type-exp").style.cssText = t === "expense" ? "background:var(--red);color:#fff;" : ""; if ($("sim-type-inc")) $("sim-type-inc").style.cssText = t === "income" ? "background:var(--green);color:#fff;" : ""; };
-  on("sim-type-exp", () => setSimType("expense")); on("sim-type-inc", () => setSimType("income"));
-  on("btn-sim-date", () => openCalendar(simDateStr, ds => { simDateStr = ds; $("btn-sim-date").textContent = `📅 ${ds.split("-").reverse().join("/")}`; }));
-  on("btn-open-sim", () => {
+  const setSimType = t => { simType = t; $("sim-type-exp").style.cssText = t === "expense" ? "background:var(--red);color:#fff;" : ""; $("sim-type-inc").style.cssText = t === "income" ? "background:var(--green);color:#fff;" : ""; };
+  $("sim-type-exp").onclick = () => setSimType("expense"); $("sim-type-inc").onclick = () => setSimType("income");
+  $("btn-sim-date").onclick = () => openCalendar(simDateStr, ds => { simDateStr = ds; $("btn-sim-date").textContent = `📅 ${ds.split("-").reverse().join("/")}`; });
+  $("btn-open-sim").onclick = () => {
     simDateStr = dayKey(Date.now()); $("btn-sim-date").textContent = "📅 Hoy";
     $("sim-include-sched").checked = ctx.state.includeSchedInProj !== false;
     setSimType("expense"); renderSimModal(); $("modal-sim").classList.remove("hidden");
-  });
-  on("btn-close-sim", () => $("modal-sim")?.classList.add("hidden"));
-  if ($("sim-include-sched")) $("sim-include-sched").onchange = () => { ctx.state.includeSchedInProj = $("sim-include-sched").checked; ctx.refreshCharts(); renderSimModal(); renderProjectionPanel($("rec-proj-summary"), $("rec-proj-list")); };
-  on("btn-add-sim", () => {
+  };
+  $("btn-close-sim").onclick = () => $("modal-sim").classList.add("hidden");
+  $("sim-include-sched").onchange = () => { ctx.state.includeSchedInProj = $("sim-include-sched").checked; ctx.refreshCharts(); renderSimModal(); renderProjectionPanel($("rec-proj-summary"), $("rec-proj-list")); };
+  $("btn-add-sim").onclick = () => {
     if (isSavingSim) return;
     const title = $("sim-title").value.trim(), amount = Math.max(0, Number($("sim-amount").value || 0));
     if (!title || amount <= 0) return ctx.toast("Escribe concepto y monto");
     isSavingSim = true; $("sim-title").value = ""; $("sim-amount").value = "";
     if (!ctx.state.showProjection) { ctx.state.showProjection = true; ctx.refreshCharts(); }
     ctx.addSim({ title, amount, type: simType, date: simDateStr, userName: ctx.state.user.name }).finally(() => { isSavingSim = false; });
-  });
-  on("btn-clear-sim", () => { ctx.clearSim(); renderSimModal(); });
+  };
+  $("btn-clear-sim").onclick = () => { ctx.clearSim(); renderSimModal(); };
 
   const updateSlModalPreview = () => {
-    const { mStartBal, curBal } = getMonthCloseAndBalance(ctx.state), val = Number($("sl-direct-limit")?.value);
+    const { mStartBal, curBal } = getMonthCloseAndBalance(ctx.state), val = Number($("sl-direct-limit").value);
     renderStopLoss3Cards($("sl-modal-3cards"), ctx.state, curBal, isNaN(val) ? null : val, mStartBal);
   };
   const setSlDir = d => {
@@ -89,11 +87,10 @@ export function initModals(appCtx) {
     const { mStartBal } = getMonthCloseAndBalance(ctx.state), delta = Math.abs(Number($("sl-delta").value || 0));
     $("sl-direct-limit").value = (mStartBal + slDir * delta).toFixed(2); updateSlModalPreview();
   };
-  on("sl-dir-down", () => setSlDir(-1)); on("sl-dir-up", () => setSlDir(1));
-  if ($("sl-delta")) $("sl-delta").oninput = () => setSlDir(slDir);
-  if ($("sl-direct-limit")) $("sl-direct-limit").oninput = updateSlModalPreview;
+  $("sl-dir-down").onclick = () => setSlDir(-1); $("sl-dir-up").onclick = () => setSlDir(1);
+  $("sl-delta").oninput = () => setSlDir(slDir); $("sl-direct-limit").oninput = updateSlModalPreview;
 
-  on("btn-config-sl", () => {
+  $("btn-config-sl").onclick = () => {
     const { mStartBal, curBal } = getMonthCloseAndBalance(ctx.state);
     $("sl-prev-close").textContent = fmtS(mStartBal); $("sl-cur-bal").textContent = fmtS(curBal);
     const curH = ctx.state.stopLossLimit !== null && ctx.state.stopLossLimit !== undefined ? Number(ctx.state.stopLossLimit) : (mStartBal - 500);
@@ -101,41 +98,41 @@ export function initModals(appCtx) {
     $("sl-dir-down").style.cssText = slDir < 0 ? "background:var(--red);color:#fff;" : ""; $("sl-dir-up").style.cssText = slDir > 0 ? "background:var(--green);color:#fff;" : "";
     $("sl-delta").value = Math.abs(diff).toFixed(0); $("sl-direct-limit").value = curH;
     updateSlModalPreview(); $("modal-sl").classList.remove("hidden");
-  });
-  on("btn-close-sl", () => $("modal-sl")?.classList.add("hidden"));
-  on("btn-save-sl", async () => {
+  };
+  $("btn-close-sl").onclick = () => $("modal-sl").classList.add("hidden");
+  $("btn-save-sl").onclick = async () => {
     const val = Number($("sl-direct-limit").value); if (isNaN(val)) return ctx.toast("Número inválido");
     ctx.state.stopLossLimit = val; $("modal-sl").classList.add("hidden"); await ctx.saveConfig(); ctx.toast("🛑 Límite fijado");
-  });
+  };
 
-  on("btn-open-manual", () => $("modal-manual")?.classList.remove("hidden"));
-  on("btn-close-manual", () => $("modal-manual")?.classList.add("hidden"));
-  on("btn-close-ledger", () => $("modal-cat-ledger")?.classList.add("hidden"));
-  on("btn-close-excel", () => $("modal-excel")?.classList.add("hidden"));
-  on("btn-export-all-text", () => { const { start, end } = getPeriodRanges(ctx.state.recTimeframe, ctx.state.recOffset); showExcel(buildExcel(ctx.state.movements.filter(m => m.timestamp >= start && m.timestamp <= end)), "📋 Texto para Excel"); });
-  on("btn-export-settings-excel", () => showExcel(buildExcel(ctx.state.movements), "📋 Todo el año (Excel)"));
-  on("btn-copy-textarea", async () => { try { await navigator.clipboard.writeText($("excel-textarea").value); ctx.toast("📋 ¡Copiado!"); } catch { $("excel-textarea").select(); document.execCommand("copy"); ctx.toast("📋 Copiado"); } });
+  $("btn-open-manual").onclick = () => $("modal-manual").classList.remove("hidden");
+  $("btn-close-manual").onclick = () => $("modal-manual").classList.add("hidden");
+  $("btn-close-ledger").onclick = () => $("modal-cat-ledger").classList.add("hidden");
+  $("btn-close-excel").onclick = () => $("modal-excel").classList.add("hidden");
+  $("btn-export-all-text").onclick = () => { const { start, end } = getPeriodRanges(ctx.state.recTimeframe, ctx.state.recOffset); showExcel(buildExcel(ctx.state.movements.filter(m => m.timestamp >= start && m.timestamp <= end)), "📋 Texto para Excel"); };
+  $("btn-export-settings-excel").onclick = () => showExcel(buildExcel(ctx.state.movements), "📋 Todo el año (Excel)");
+  $("btn-copy-textarea").onclick = async () => { try { await navigator.clipboard.writeText($("excel-textarea").value); ctx.toast("📋 ¡Copiado!"); } catch { $("excel-textarea").select(); document.execCommand("copy"); ctx.toast("📋 Copiado"); } };
 
-  on("btn-new-cat", () => openCatModal(null)); on("btn-close-new-cat", () => $("modal-new-cat")?.classList.add("hidden"));
-  on("btn-del-cat", async () => {
+  $("btn-new-cat").onclick = () => openCatModal(null); $("btn-close-new-cat").onclick = () => $("modal-new-cat").classList.add("hidden");
+  $("btn-del-cat").onclick = async () => {
     if (!editingCatId || ctx.state.categories.length <= 2) return ctx.toast("Deja al menos 2");
     ctx.state.categories = ctx.state.categories.filter(x => x.id !== editingCatId);
     $("modal-new-cat").classList.add("hidden"); await ctx.saveConfig(); ctx.toast("🗑️ Eliminada");
-  });
-  on("btn-save-new-cat", async () => {
+  };
+  $("btn-save-new-cat").onclick = async () => {
     const emoji = $("nc-emoji").value.trim() || "🏷️", name = $("nc-name").value.trim(), group = $("nc-group").value, color = $("nc-color").value;
     if (!name) return ctx.toast("Escribe el nombre");
     if (editingCatId) { const i = ctx.state.categories.findIndex(x => x.id === editingCatId); if (i >= 0) ctx.state.categories[i] = { ...ctx.state.categories[i], emoji, name, group, type: group === "ingreso" ? "income" : "expense", color }; }
     else ctx.state.categories.push({ id: "cat_" + Date.now(), emoji, name, group, type: group === "ingreso" ? "income" : "expense", color });
     $("modal-new-cat").classList.add("hidden"); await ctx.saveConfig(); ctx.toast("✅ Guardada");
-  });
+  };
 
-  on("btn-new-member", () => $("modal-member")?.classList.remove("hidden")); on("btn-close-member", () => $("modal-member")?.classList.add("hidden"));
-  on("btn-save-member", async () => {
+  $("btn-new-member").onclick = () => $("modal-member").classList.remove("hidden"); $("btn-close-member").onclick = () => $("modal-member").classList.add("hidden");
+  $("btn-save-member").onclick = async () => {
     const name = $("mem-name").value.trim(), userVal = $("mem-user").value.trim(), pass = $("mem-pass").value, color = $("mem-color").value;
     if (!name || !userVal || pass.length < 6) return ctx.toast("Completa todos los campos (clave 6+)");
     await ctx.addMember({ name, userVal, pass, color }); $("modal-member").classList.add("hidden");
-  });
+  };
 }
 
 function renderDescSuggestions() {
@@ -165,8 +162,8 @@ export function openDayLedger(dk) {
   const [y, m, d] = dk.split("-").map(Number), titleDate = new Date(y, m - 1, d).toLocaleDateString("es-PE", { weekday: "short", day: "numeric", month: "short" });
   const tag = dk === dayKey(Date.now()) ? "Hoy · " : dk === dayKey(Date.now() - 86400000) ? "Ayer · " : "";
 
-  $("btn-ledger-prev")?.classList.remove("hidden"); $("btn-ledger-next")?.classList.remove("hidden");
-  on("btn-ledger-prev", () => openDayLedger(shiftDay(dk, -1))); on("btn-ledger-next", () => openDayLedger(shiftDay(dk, 1)));
+  $("btn-ledger-prev").classList.remove("hidden"); $("btn-ledger-next").classList.remove("hidden");
+  $("btn-ledger-prev").onclick = () => openDayLedger(shiftDay(dk, -1)); $("btn-ledger-next").onclick = () => openDayLedger(shiftDay(dk, 1));
   $("ledger-title").textContent = `📅 ${tag}${titleDate}`;
   $("ledger-total").innerHTML = `${inc > 0 ? `<span style="color:var(--green-bright);">+${fmtS(inc)}</span> ` : ""}<span style="color:var(--red);">-${fmtS(exp)}</span>`;
 
@@ -180,7 +177,7 @@ export function openDayLedger(dk) {
   dayEvs.forEach(e => { const r = document.createElement("div"); r.className = "tx-item"; r.style.borderColor = e.isAuto ? "rgba(56,189,248,0.4)" : "rgba(245,158,11,0.45)"; r.innerHTML = `<div><div style="font-size:13px;font-weight:700;">${e.isAuto ? "📅" : "🔮"} ${e.title}</div><div style="font-size:11px;color:var(--muted);">${e.isAuto ? "Programado" : "Simulado"}</div></div><div class="tabular" style="font-weight:700;color:${e.type==="income"?"var(--green-bright)":"var(--cyan)"};">${e.type==="income"?"+":"-"}${fmtS(e.amount)}</div>`; w.appendChild(r); });
   if (!list.length && !dayEvs.length) w.innerHTML = `<div style="text-align:center;color:var(--muted);padding:16px;font-size:12.5px;">Sin gastos ni ingresos registrados este día</div>`;
 
-  on("btn-copy-cat-excel", () => showExcel(buildExcel(list), `📋 ${titleDate}`));
+  $("btn-copy-cat-excel").onclick = () => showExcel(buildExcel(list), `📋 ${titleDate}`);
   $("modal-cat-ledger").style.zIndex = "100"; $("modal-cat-ledger").classList.remove("hidden");
 }
 
@@ -211,7 +208,7 @@ export function renderProjectionPanel(sumEl, listEl) {
   if (!allEvents.length) listEl.innerHTML = `<div style="text-align:center;color:var(--muted);font-size:12px;padding:14px;">Sin pagos ni gastos simulados</div>`;
 }
 
-export function renderSimModal() { if (ctx && $("modal-sim") && !$("modal-sim").classList.contains("hidden")) renderProjectionPanel($("sim-modal-summary"), $("sim-list")); }
+export function renderSimModal() { if (ctx && !$("modal-sim").classList.contains("hidden")) renderProjectionPanel($("sim-modal-summary"), $("sim-list")); }
 
 function updateDateBtn() { $("btn-pick-date").textContent = txDateStr === dayKey(Date.now()) ? "📅 Hoy" : `📅 ${txDateStr.split("-").reverse().join("/")}`; }
 function renderQuickAmounts() {
@@ -238,7 +235,7 @@ export function openTxModal(ex = null) {
   $("tx-modal-title").textContent = ex ? "Editar Registro" : "Anotar Movimiento";
   $("btn-delete-tx").classList.toggle("hidden", !ex); $("btn-repeat-tx").classList.toggle("hidden", !ex);
   $("tx-desc").value = ex ? (ex.desc || "") : ""; $("tx-time").value = fmtTime(ts); $("direct-amount").value = ex ? ex.amount : "";
-  $("desc-suggest")?.classList.add("hidden"); updateDateBtn(); renderQuickAmounts(); setTxType(txType);
+  $("desc-suggest").classList.add("hidden"); updateDateBtn(); renderQuickAmounts(); setTxType(txType);
   $("modal-tx").style.zIndex = "101"; $("modal-tx").classList.remove("hidden");
   if (!ex) setTimeout(() => $("direct-amount").focus(), 100);
 }
@@ -258,7 +255,7 @@ export function showExcel(txt, title = "📋 Texto") { $("excel-modal-title").te
 export function openCategoryLedger(catId) {
   const c = ctx.state.categories.find(x => x.id === catId) || { emoji: "📦", name: "Otros" }, { start, end } = getPeriodRanges(ctx.state.timeframe, ctx.state.periodOffset);
   const list = ctx.state.movements.filter(m => m.catId === catId && m.timestamp >= start && m.timestamp <= end).sort((a,b) => b.timestamp - a.timestamp);
-  $("btn-ledger-prev")?.classList.add("hidden"); $("btn-ledger-next")?.classList.add("hidden");
+  $("btn-ledger-prev").classList.add("hidden"); $("btn-ledger-next").classList.add("hidden");
   $("ledger-title").textContent = `${c.emoji} ${c.name}`; $("ledger-total").textContent = `Total: ${fmtS(list.reduce((s,m)=>s+Number(m.amount),0))}`;
   const w = $("ledger-list"); w.innerHTML = "";
   list.forEach(m => {
@@ -266,5 +263,5 @@ export function openCategoryLedger(catId) {
     r.innerHTML = `<div><div style="font-size:13px;font-weight:700;">${m.desc||c.name}</div><div style="font-size:11px;color:var(--muted);">${fmtDate(m.timestamp)} ${fmtTime(m.timestamp)} · ${m.userName||"Pareja"}</div></div><div class="tabular" style="font-weight:800;color:${m.type==="income"?"var(--green-bright)":"var(--red)"};">${m.type==="income"?"+":"-"}${fmtS(m.amount)}</div>`;
     r.onclick = () => { $("modal-cat-ledger").classList.add("hidden"); openTxModal(m); }; w.appendChild(r);
   });
-  on("btn-copy-cat-excel", () => showExcel(buildExcel(list), `📋 ${c.name} (Excel)`)); $("modal-cat-ledger").style.zIndex = "100"; $("modal-cat-ledger").classList.remove("hidden");
+  $("btn-copy-cat-excel").onclick = () => showExcel(buildExcel(list), `📋 ${c.name} (Excel)`); $("modal-cat-ledger").style.zIndex = "100"; $("modal-cat-ledger").classList.remove("hidden");
 }
