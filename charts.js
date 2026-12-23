@@ -52,42 +52,76 @@ export function getMonthCloseAndBalance(state) {
   return { mStartBal, curBal };
 }
 
+function advanceSafeDate(dateStr, freq, origDay) {
+  const [y, m] = dateStr.split("-").map(Number);
+  const ty = freq === "yearly" ? y + 1 : (m === 12 ? y + 1 : y);
+  const tm = freq === "yearly" ? m : (m === 12 ? 1 : m + 1);
+  const maxD = new Date(ty, tm, 0).getDate();
+  return `${ty}-${pad(tm)}-${pad(Math.min(origDay, maxD))}`;
+}
+
 export function computeMonthProjection(state, curBal) {
   const now = new Date(), todayStr = dayKey(Date.now());
-  const endMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
-  const endStr = `${endMonth.getFullYear()}-${pad(endMonth.getMonth()+1)}-${pad(endMonth.getDate())}`;
-  const events = [], autoItems = [];
+  const endMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  const monthEndStr = `${endMonth.getFullYear()}-${pad(endMonth.getMonth()+1)}-${pad(endMonth.getDate())}`;
 
+  const simDates = (state.simulated || []).map(s => s.date || todayStr).filter(d => d <= "2030-12-31");
+  const maxSimDate = simDates.length ? simDates.sort().slice(-1)[0] : monthEndStr;
+  const projEndStr = maxSimDate > monthEndStr ? maxSimDate : monthEndStr;
+
+  const allEvents = [];
   if (state.includeSchedInProj !== false) {
-    (state.scheduled || []).filter(s => s.active !== false && Number(s.amount || 0) > 0 && s.dueDate <= endStr).forEach(s => {
-      const dk = s.dueDate <= todayStr ? (todayStr < endStr ? dayKey(Date.now() + 86400000) : todayStr) : s.dueDate;
-      events.push({ dk, delta: -Number(s.amount), label: `${s.title} (-${fmtS(s.amount)})` });
-      autoItems.push(s);
+    (state.scheduled || []).filter(s => s.active !== false && Number(s.amount || 0) > 0 && s.dueDate).forEach(s => {
+      const origDay = Number(s.dueDate.split("-")[2]);
+      const freq = s.freq || "monthly";
+      const maxOcc = freq === "once" ? 1 : freq === "count" ? Math.max(1, Number(s.totalCount || 1) - Number(s.paidCount || 0)) : 24;
+      let occDate = s.dueDate, count = 0;
+      while (occDate <= projEndStr && count < maxOcc) {
+        const dk = occDate < todayStr ? todayStr : occDate;
+        allEvents.push({ id: s.id, title: s.title, amount: Number(s.amount), type: "expense", date: dk, isAuto: true });
+        count++;
+        if (freq === "once") break;
+        occDate = advanceSafeDate(occDate, freq, origDay);
+      }
     });
   }
+
   (state.simulated || []).forEach(s => {
     const raw = s.date || todayStr;
-    const dk = raw <= todayStr ? (todayStr < endStr ? dayKey(Date.now() + 86400000) : todayStr) : (raw > endStr ? endStr : raw);
-    const d = s.type === "income" ? Number(s.amount) : -Number(s.amount);
-    events.push({ dk, delta: d, label: `${s.title} (${d>=0?"+":"-"}${fmtS(s.amount)})` });
+    const dk = raw < todayStr ? todayStr : raw;
+    allEvents.push({ id: s.id, title: s.title, amount: Number(s.amount), type: s.type, date: dk, isAuto: false, userName: s.userName });
   });
+  allEvents.sort((a, b) => a.date.localeCompare(b.date) || (a.isAuto ? -1 : 1));
 
   const dailyDelta = {}, projLblMap = {};
-  events.forEach(ev => { dailyDelta[ev.dk] = (dailyDelta[ev.dk] || 0) + ev.delta; (projLblMap[ev.dk] = projLblMap[ev.dk] || []).push(ev.label); });
+  allEvents.forEach(ev => {
+    const delta = ev.type === "income" ? ev.amount : -ev.amount;
+    dailyDelta[ev.date] = (dailyDelta[ev.date] || 0) + delta;
+    (projLblMap[ev.date] = projLblMap[ev.date] || []).push(`${ev.title} (${delta>=0?"+":"-"}${fmtS(ev.amount)})`);
+  });
 
-  let bal = curBal; const projPts = [];
-  if (todayStr === endStr) { bal += (dailyDelta[todayStr] || 0); projPts.push({ time: todayStr, value: Number(bal.toFixed(2)) }); }
-  else {
-    projPts.push({ time: todayStr, value: Number(curBal.toFixed(2)) });
-    const cur = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0, 0);
-    while (cur.getTime() <= endMonth.getTime()) {
-      const dk = dayKey(cur.getTime()); bal += (dailyDelta[dk] || 0);
-      projPts.push({ time: dk, value: Number(bal.toFixed(2)) }); cur.setDate(cur.getDate() + 1);
-    }
+  const [ey, em, ed] = projEndStr.split("-").map(Number);
+  const endProjMs = new Date(ey, em - 1, ed, 23, 59, 59).getTime();
+  let bal = curBal + (dailyDelta[todayStr] || 0);
+  const projPts = [{ time: todayStr, value: Number(bal.toFixed(2)) }];
+  let monthEndBal = todayStr === monthEndStr ? bal : curBal;
+
+  const cur = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12, 0, 0);
+  while (cur.getTime() <= endProjMs) {
+    const dk = dayKey(cur.getTime());
+    bal += (dailyDelta[dk] || 0);
+    projPts.push({ time: dk, value: Number(bal.toFixed(2)) });
+    if (dk === monthEndStr) monthEndBal = bal;
+    cur.setDate(cur.getDate() + 1);
   }
-  const autoTotal = autoItems.reduce((a, s) => a + Number(s.amount || 0), 0);
-  const simNet = (state.simulated || []).reduce((a, s) => a + (s.type === "income" ? Number(s.amount) : -Number(s.amount)), 0);
-  return { projPts, projectedEndBal: bal, autoItems, autoTotal, simNet, projLblMap };
+
+  const autoThisMonth = allEvents.filter(e => e.isAuto && e.date <= monthEndStr);
+  const autoTotalMonth = autoThisMonth.reduce((a, e) => a + e.amount, 0);
+  const simNetMonth = allEvents.filter(e => !e.isAuto && e.date <= monthEndStr).reduce((a, e) => a + (e.type === "income" ? e.amount : -e.amount), 0);
+  const totalAutoAll = allEvents.filter(e => e.isAuto).reduce((a, e) => a + e.amount, 0);
+  const totalSimAll = allEvents.filter(e => !e.isAuto).reduce((a, e) => a + (e.type === "income" ? e.amount : -e.amount), 0);
+
+  return { projPts, monthEndBal, projectedEndBal: bal, projEndStr, monthEndStr, allEvents, autoItems: autoThisMonth, autoTotal: autoTotalMonth, simNet: simNetMonth, totalAutoAll, totalSimAll, dailyDelta, projLblMap };
 }
 
 export function renderStopLoss3Cards(el, state, curBal, horizon, mStartBal) {
@@ -95,8 +129,9 @@ export function renderStopLoss3Cards(el, state, curBal, horizon, mStartBal) {
   if (horizon === null || horizon === undefined || isNaN(horizon)) { el.innerHTML = ""; return; }
   const now = new Date(), daysLeft = Math.max(1, new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1);
   const pendBills = getPendingMonthBills(state);
-  const simNet = (state.simulated || []).reduce((a, s) => a + (s.type === "income" ? Number(s.amount) : -Number(s.amount)), 0);
-  const items = [{ lbl: "🔮 Proy.+Prog.", val: curBal - pendBills + simNet }, { lbl: "📅 Con Prog.", val: curBal - pendBills }, { lbl: "💵 Sin Prog.", val: curBal }];
+  const endM = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate())}`;
+  const simNetMonth = (state.simulated || []).filter(s => (s.date || endM) <= endM).reduce((a, s) => a + (s.type === "income" ? Number(s.amount) : -Number(s.amount)), 0);
+  const items = [{ lbl: "🔮 Proy.+Prog.", val: curBal - pendBills + simNetMonth }, { lbl: "📅 Con Prog.", val: curBal - pendBills }, { lbl: "💵 Sin Prog.", val: curBal }];
   el.innerHTML = items.map(it => {
     const margin = it.val - horizon, daily = margin / daysLeft;
     let col = "var(--green-bright)", dayTxt = `${fmtS(daily)}/d`, subTxt = `+${fmtS(margin)} (${daysLeft}d)`;
@@ -111,7 +146,7 @@ export function renderStopLoss3Cards(el, state, curBal, horizon, mStartBal) {
 const $ = id => document.getElementById(id);
 const dailyInfoMap = {};
 let mainChart, mainSeries, projSeries, trendChart, fsChart, mainPL = [], slLine = null, onDayTapCb = null, lastHourly = false;
-let lastEqPts = [], lastProjPts = [], lastMarkers = [], lastTrendSeries = [], currentHorizon = null, projBounds = null;
+let lastEqPts = [], lastProjPts = [], lastMarkers = [], lastProjMarkers = [], lastTrendSeries = [], currentHorizon = null, projBounds = null, lastMonthEndStr = "";
 
 export function applyThemeToCharts() {
   const c = getThemeChartColors();
@@ -126,8 +161,7 @@ export function initCharts(onDayTap, hourly = false) {
   if (typeof LightweightCharts === "undefined") return;
   if (!mainChart) {
     lastHourly = hourly;
-    const mh = $("tv-main-chart").clientHeight || 310;
-    mainChart = LightweightCharts.createChart($("tv-main-chart"), baseOpts($("tv-main-chart").clientWidth, mh, false, dailyInfoMap, hourly));
+    mainChart = LightweightCharts.createChart($("tv-main-chart"), baseOpts($("tv-main-chart").clientWidth, $("tv-main-chart").clientHeight || 310, false, dailyInfoMap, hourly));
     mainSeries = mainChart.addAreaSeries({
       lineColor: "#089981", topColor: "rgba(8,153,129,0.38)", bottomColor: "rgba(8,153,129,0.02)", lineWidth: 2, title: "Capital", lastValueVisible: true,
       autoscaleInfoProvider: orig => {
@@ -156,6 +190,13 @@ export function initCharts(onDayTap, hourly = false) {
       if (fsChart && $("fs-chart-box") && $("fs-chart-box").clientWidth) fsChart.applyOptions({ width: $("fs-chart-box").clientWidth, height: $("fs-chart-box").clientHeight });
     });
   }
+}
+
+function fitMainView(chart, tfMode, startMs, showProj, hourly, monthEndStr) {
+  if (!hourly && tfMode === "month") {
+    try { chart.timeScale().setVisibleRange({ from: dayKey(startMs), to: showProj ? monthEndStr : dayKey(Date.now()) }); return; } catch {}
+  }
+  applyChartRange(chart, tfMode, startMs, showProj, hourly);
 }
 
 export function renderChartsTab(state) {
@@ -253,9 +294,13 @@ export function renderChartsTab(state) {
   }
 
   $("btn-toggle-proj").classList.toggle("active", state.showProjection);
-  const projData = computeMonthProjection(state, curBal), { projPts, projectedEndBal, autoItems, projLblMap } = projData;
+  const projData = computeMonthProjection(state, curBal);
+  const { projPts, monthEndBal, projectedEndBal, projEndStr, monthEndStr, allEvents, dailyDelta: pDelta, projLblMap } = projData;
+  lastMonthEndStr = monthEndStr;
   Object.entries(projLblMap).forEach(([dk, lbls]) => { if (!dailyInfoMap[dk]) dailyInfoMap[dk] = { inc: 0, exp: 0, count: 0, projLabels: [] }; dailyInfoMap[dk].projLabels = lbls; });
-  const showProjActive = state.showProjection && (autoItems.length > 0 || (state.simulated || []).length > 0);
+
+  const showProjActive = state.showProjection && allEvents.length > 0;
+  lastProjMarkers = [];
   if (showProjActive) {
     if (hourly) {
       let pt = eqPts[eqPts.length - 1].time;
@@ -263,12 +308,22 @@ export function renderChartsTab(state) {
         if (idx === 0) return { time: pt, value: p.value };
         const [y, m, d] = p.time.split("-").map(Number);
         const t = Math.max(Math.floor(new Date(y, m - 1, d, 12, 0).getTime() / 1000), pt + 1); pt = t;
+        const dd = pDelta[p.time];
+        if (dd) lastProjMarkers.push({ time: t, position: dd >= 0 ? "aboveBar" : "belowBar", color: dd >= 0 ? "#00e676" : "#f59e0b", shape: dd >= 0 ? "arrowUp" : "arrowDown", text: `${dd>=0?"+":"-"}${fmtS(Math.abs(dd))}` });
         return { time: t, value: p.value };
       });
-    } else lastProjPts = projPts;
+    } else {
+      lastProjPts = projPts;
+      Object.entries(pDelta).sort((a, b) => a[0].localeCompare(b[0])).forEach(([dk, dd]) => {
+        if (dd) lastProjMarkers.push({ time: dk, position: dd >= 0 ? "aboveBar" : "belowBar", color: dd >= 0 ? "#00e676" : "#f59e0b", shape: dd >= 0 ? "arrowUp" : "arrowDown", text: `${dd>=0?"+":"-"}${fmtS(Math.abs(dd))}` });
+      });
+    }
     const pVals = lastProjPts.map(p => p.value); projBounds = { min: Math.min(...pVals), max: Math.max(...pVals) };
-    const slMsg = currentHorizon !== null ? (projectedEndBal >= currentHorizon ? `<span style="color:var(--green-bright);">+${fmtS(projectedEndBal - currentHorizon)} vs SL</span>` : `<span style="color:var(--red);">${fmtS(projectedEndBal - currentHorizon)} bajo SL</span>`) : "";
-    $("proj-summary").innerHTML = `<span>🔮 Cierre fin de mes: <strong class="tabular">${fmtS(projectedEndBal)}</strong></span><span>${slMsg}</span>`;
+    const multiM = projEndStr > monthEndStr;
+    const slMsg = currentHorizon !== null ? (monthEndBal >= currentHorizon ? `<span style="color:var(--green-bright);">+${fmtS(monthEndBal - currentHorizon)} vs SL</span>` : `<span style="color:var(--red);">${fmtS(monthEndBal - currentHorizon)} bajo SL</span>`) : "";
+    $("proj-summary").innerHTML = multiM
+      ? `<span>🔮 Cierre mes: <strong class="tabular">${fmtS(monthEndBal)}</strong> · Al ${projEndStr.split("-").reverse().slice(0,2).join("/")}: <strong class="tabular" style="color:var(--amber);">${fmtS(projectedEndBal)}</strong></span><span>${slMsg}</span>`
+      : `<span>🔮 Cierre fin de mes: <strong class="tabular">${fmtS(monthEndBal)}</strong></span><span>${slMsg}</span>`;
     $("proj-summary").classList.remove("hidden");
   } else { lastProjPts = []; projBounds = null; $("proj-summary").classList.add("hidden"); }
 
@@ -277,9 +332,9 @@ export function renderChartsTab(state) {
     if (slLine) { mainSeries.removePriceLine(slLine); slLine = null; }
     if (currentHorizon !== null) slLine = mainSeries.createPriceLine({ price: currentHorizon, color: "#f23645", lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: `LÍMITE ${fmtS(currentHorizon)}` });
     mainSeries.setData(eqPts); mainSeries.setMarkers(lastMarkers);
-    if (projSeries) projSeries.setData(lastProjPts);
+    if (projSeries) { projSeries.setData(lastProjPts); projSeries.setMarkers(lastProjMarkers); }
     applyPipGrid(mainChart, mainSeries, mainPL, eqPts, state.pipStep, currentHorizon, projBounds);
-    applyChartRange(mainChart, state.chartTf, start, showProjActive, hourly);
+    fitMainView(mainChart, state.chartTf, start, showProjActive, hourly, monthEndStr);
   }
 
   lastTrendSeries = [];
@@ -328,7 +383,7 @@ export function openFullscreenChart(mode, state) {
       });
       if (currentHorizon !== null) mainS.createPriceLine({ price: currentHorizon, color: "#f23645", lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: "LÍMITE" });
       mainS.setData(lastEqPts); mainS.setMarkers(lastMarkers);
-      if (lastProjPts.length) { projS = fsChart.addLineSeries({ color: "#f59e0b", lineWidth: 2, lineStyle: 2, title: "Proyección", lastValueVisible: true }); projS.setData(lastProjPts); }
+      if (lastProjPts.length) { projS = fsChart.addLineSeries({ color: "#f59e0b", lineWidth: 2, lineStyle: 2, title: "Proyección", lastValueVisible: true }); projS.setData(lastProjPts); projS.setMarkers(lastProjMarkers); }
       applyPipGrid(fsChart, mainS, [], lastEqPts, state.pipStep, currentHorizon, projBounds);
       fsChart.subscribeCrosshairMove(p => {
         const v = p.time && p.seriesData ? (p.seriesData.get(mainS) || (projS && p.seriesData.get(projS))) : null;
@@ -336,7 +391,7 @@ export function openFullscreenChart(mode, state) {
         $("fs-val-lbl").textContent = v ? fmtS(v.value) : "--";
       });
       fsChart.subscribeClick(p => { if (p.time && onDayTapCb) onDayTapCb(toDayKeyFromChart(p.time)); });
-      applyChartRange(fsChart, state.chartTf, getPeriodRanges("month", 0).start, lastProjPts.length > 0, hourly);
+      fitMainView(fsChart, state.chartTf, getPeriodRanges("month", 0).start, lastProjPts.length > 0, hourly, lastMonthEndStr);
     } else {
       lastTrendSeries.forEach(item => fsChart.addLineSeries({ color: item.color, lineWidth: 2, title: item.name, lastValueVisible: true }).setData(item.data));
       fsChart.timeScale().fitContent();
