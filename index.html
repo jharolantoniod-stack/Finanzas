@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Lora:wght@600;700&family=Nunito:wght@600;800&display=swap" />
-  <link rel="stylesheet" href="./styles.css?v=23" />
+  <link rel="stylesheet" href="./styles.css?v=25" />
   <title>Finanzas de Pareja S/</title>
   <script src="https://unpkg.com/lightweight-charts@4.2.2/dist/lightweight-charts.standalone.production.js"></script>
 </head>
@@ -73,6 +73,7 @@
       <div class="chart-toolbar">
         <div style="font-size:12px;font-weight:700;">📈 Capital y Proyección</div>
         <div class="pip-group">
+          <button class="pip-btn" id="btn-toggle-ma" style="border-color:rgba(168,85,247,0.5);">〰️ MA</button>
           <button class="pip-btn" id="btn-toggle-hourly">⏱️ Horas</button>
           <button class="pip-btn active" id="btn-toggle-proj">👁️ Proy.</button>
           <button class="pip-btn" id="btn-open-sim" style="border-color:var(--amber);color:var(--amber);">🔮 Simular</button>
@@ -182,14 +183,10 @@
   </nav>
 </div>
 
-<!-- MODAL ANOTAR / EDITAR (MONTO + DESCRIPCIÓN ARRIBA + AUTOCOMPLETADO) -->
 <div id="modal-tx" class="modal-backdrop hidden"><div class="modal-sheet">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;gap:8px;"><button class="btn btn-ghost btn-sm" id="btn-close-tx">✕</button><div id="tx-modal-title" style="font-size:15px;font-weight:800;">Anotar Movimiento</div><button id="btn-save-tx" class="btn btn-primary btn-sm" style="padding:7px 14px;">✔ Guardar</button></div>
   <div class="seg-bar" style="margin-bottom:8px;"><button class="seg-btn active" id="type-expense" style="background:var(--red);color:#fff;">📉 Gasto (-)</button><button class="seg-btn" id="type-income">📈 Ingreso (+)</button></div>
-  <div class="tx-top-row">
-    <input id="direct-amount" type="number" inputmode="decimal" step="0.01" placeholder="S/ 0.00" style="font-size:21px;font-weight:800;text-align:center;padding:10px 6px;" />
-    <input id="tx-desc" type="text" placeholder="Descripción..." maxlength="80" autocomplete="off" />
-  </div>
+  <div class="tx-top-row"><input id="direct-amount" type="number" inputmode="decimal" step="0.01" placeholder="S/ 0.00" style="font-size:21px;font-weight:800;text-align:center;padding:10px 6px;" /><input id="tx-desc" type="text" placeholder="Descripción..." maxlength="80" autocomplete="off" /></div>
   <div id="desc-suggest" class="desc-suggest hidden"></div>
   <div id="quick-amt-bar" class="quick-amt-bar"></div><div id="tx-cat-grid" class="emoji-grid"></div>
   <div style="display:grid;grid-template-columns:1fr 110px;gap:7px;margin-top:8px;"><button type="button" id="btn-pick-date" class="btn btn-ghost" style="justify-content:flex-start;font-size:13px;">📅 Hoy</button><input id="tx-time" type="time" style="font-size:13px;text-align:center;" /></div>
@@ -217,6 +214,6 @@
 </div>
 
 <div id="modals-root"></div>
-<script type="module" src="./app.js?v=23"></script>
+<script type="module" src="./app.js?v=25"></script>
 </body>
 </html>
