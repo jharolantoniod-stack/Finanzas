@@ -117,29 +117,19 @@ export function initModals(appCtx) {
 
 function renderDescSuggestions() {
   const box = $("desc-suggest"); if (!box || !ctx) return;
-  const q = ($("tx-desc").value || "").trim().toLowerCase();
-  const map = {};
+  const q = ($("tx-desc").value || "").trim().toLowerCase(), map = {};
   (ctx.state.movements || []).forEach(m => {
     const d = (m.desc || "").trim(); if (!d || d === "-") return;
-    const k = d.toLowerCase();
-    if (!map[k]) map[k] = { text: d, count: 0, same: 0, last: 0 };
+    const k = d.toLowerCase(); if (!map[k]) map[k] = { text: d, count: 0, same: 0, last: 0 };
     map[k].count++; if (m.type === txType) map[k].same++;
     if (m.timestamp > map[k].last) { map[k].last = m.timestamp; map[k].text = d; }
   });
   let list = Object.values(map).filter(it => it.text.toLowerCase() !== q && (!q || it.text.toLowerCase().includes(q)));
-  list.sort((a, b) => {
-    const sa = q && a.text.toLowerCase().startsWith(q) ? 1 : 0, sb = q && b.text.toLowerCase().startsWith(q) ? 1 : 0;
-    return (sb - sa) || (b.same - a.same) || (b.count - a.count) || (b.last - a.last);
-  });
+  list.sort((a, b) => ((q && b.text.toLowerCase().startsWith(q) ? 1 : 0) - (q && a.text.toLowerCase().startsWith(q) ? 1 : 0)) || (b.same - a.same) || (b.count - a.count) || (b.last - a.last));
   list = list.slice(0, 5);
   if (!list.length) { box.classList.add("hidden"); box.innerHTML = ""; return; }
   box.innerHTML = "";
-  list.forEach(it => {
-    const b = document.createElement("button"); b.type = "button"; b.className = "desc-sug-btn";
-    b.textContent = it.text;
-    b.onclick = () => { $("tx-desc").value = it.text; box.classList.add("hidden"); };
-    box.appendChild(b);
-  });
+  list.forEach(it => { const b = document.createElement("button"); b.type = "button"; b.className = "desc-sug-btn"; b.textContent = it.text; b.onclick = () => { $("tx-desc").value = it.text; box.classList.add("hidden"); }; box.appendChild(b); });
   box.classList.remove("hidden");
 }
 
@@ -163,10 +153,15 @@ export function openDayLedger(dk) {
     r.innerHTML = `<div style="display:flex;align-items:center;gap:9px;flex:1;min-width:0;"><div class="tx-emoji">${c.emoji}</div><div style="min-width:0;"><div style="font-size:13px;font-weight:700;">${c.name}${mov.desc ? ` · <span style="font-weight:400;color:var(--muted);">${mov.desc}</span>` : ""}</div><div style="font-size:11px;color:var(--muted);">${fmtTime(mov.timestamp)} · ${mov.userName || "Pareja"}</div></div></div><div class="tabular" style="font-weight:800;color:${mov.type === "income" ? "var(--green-bright)" : "var(--red)"};">${mov.type === "income" ? "+" : "-"}${fmtS(mov.amount)}</div>`;
     r.onclick = () => { $("modal-cat-ledger").classList.add("hidden"); openTxModal(mov); }; w.appendChild(r);
   });
-  const schedDay = (ctx.state.scheduled || []).filter(s => s.active !== false && s.dueDate === dk), simDay = (ctx.state.simulated || []).filter(s => s.date === dk);
-  schedDay.forEach(s => { const r = document.createElement("div"); r.className = "tx-item"; r.style.borderColor = "rgba(56,189,248,0.4)"; r.innerHTML = `<div><div style="font-size:13px;font-weight:700;">📅 ${s.title}</div><div style="font-size:11px;color:var(--muted);">Programado</div></div><div class="tabular" style="font-weight:700;color:var(--cyan);">${Number(s.amount)>0?`-${fmtS(s.amount)}`:"Agenda"}</div>`; w.appendChild(r); });
-  simDay.forEach(s => { const r = document.createElement("div"); r.className = "tx-item"; r.style.borderColor = "rgba(245,158,11,0.45)"; r.innerHTML = `<div><div style="font-size:13px;font-weight:700;">🔮 ${s.title}</div><div style="font-size:11px;color:var(--muted);">Simulado</div></div><div class="tabular" style="font-weight:700;color:var(--amber);">${s.type==="income"?"+":"-"}${fmtS(s.amount)}</div>`; w.appendChild(r); });
-  if (!list.length && !schedDay.length && !simDay.length) w.innerHTML = `<div style="text-align:center;color:var(--muted);padding:16px;font-size:12.5px;">Sin gastos ni ingresos registrados este día</div>`;
+  const { curBal } = getMonthCloseAndBalance(ctx.state);
+  const { allEvents } = computeMonthProjection(ctx.state, curBal);
+  const dayEvs = allEvents.filter(e => e.date === dk);
+  dayEvs.forEach(e => {
+    const r = document.createElement("div"); r.className = "tx-item"; r.style.borderColor = e.isAuto ? "rgba(56,189,248,0.4)" : "rgba(245,158,11,0.45)";
+    r.innerHTML = `<div><div style="font-size:13px;font-weight:700;">${e.isAuto ? "📅" : "🔮"} ${e.title}</div><div style="font-size:11px;color:var(--muted);">${e.isAuto ? "Programado" : "Simulado"}</div></div><div class="tabular" style="font-weight:700;color:${e.type==="income"?"var(--green-bright)":"var(--cyan)"};">${e.type==="income"?"+":"-"}${fmtS(e.amount)}</div>`;
+    w.appendChild(r);
+  });
+  if (!list.length && !dayEvs.length) w.innerHTML = `<div style="text-align:center;color:var(--muted);padding:16px;font-size:12.5px;">Sin gastos ni ingresos registrados este día</div>`;
 
   $("btn-copy-cat-excel").onclick = () => showExcel(buildExcel(list), `📋 ${titleDate}`);
   $("modal-cat-ledger").style.zIndex = "100"; $("modal-cat-ledger").classList.remove("hidden");
@@ -175,28 +170,30 @@ export function openDayLedger(dk) {
 export function renderProjectionPanel(sumEl, listEl) {
   if (!ctx || !sumEl || !listEl) return;
   const { curBal } = getMonthCloseAndBalance(ctx.state);
-  const { projectedEndBal, autoItems, autoTotal, simNet } = computeMonthProjection(ctx.state, curBal);
+  const { monthEndBal, projectedEndBal, projEndStr, monthEndStr, allEvents, totalAutoAll, totalSimAll } = computeMonthProjection(ctx.state, curBal);
   const h = ctx.state.stopLossLimit !== null && ctx.state.stopLossLimit !== undefined ? Number(ctx.state.stopLossLimit) : null;
-  const slDiff = h !== null ? projectedEndBal - h : null;
+  const slDiff = h !== null ? monthEndBal - h : null;
+  const multiM = projEndStr > monthEndStr;
 
   sumEl.innerHTML = `
     <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>Saldo real hoy:</span><strong class="tabular">${fmtS(curBal)}</strong></div>
-    <div style="display:flex;justify-content:space-between;margin-bottom:4px;color:var(--muted);"><span>Pagos prog. (${autoItems.length}):</span><span class="tabular">-${fmtS(autoTotal)}</span></div>
-    <div style="display:flex;justify-content:space-between;margin-bottom:6px;color:var(--muted);"><span>Simulados (${(ctx.state.simulated||[]).length}):</span><span class="tabular">${simNet>=0?"+":""}${fmtS(simNet)}</span></div>
-    <div style="border-top:1px solid var(--border);padding-top:6px;display:flex;justify-content:space-between;font-size:13px;"><strong>Cierre proyectado:</strong><strong class="tabular" style="color:${slDiff!==null && slDiff<0?"var(--red)":"var(--amber)"};">${fmtS(projectedEndBal)}</strong></div>
-    ${slDiff !== null ? `<div style="text-align:right;font-size:11px;margin-top:2px;color:${slDiff>=0?"var(--green-bright)":"var(--red)"};">${slDiff>=0?`✅ ${fmtS(slDiff)} arriba de tu Stop Loss`:`🚨 ${fmtS(Math.abs(slDiff))} debajo de tu Stop Loss`}</div>` : ""}
+    <div style="display:flex;justify-content:space-between;margin-bottom:4px;color:var(--muted);"><span>Pagos prog. (${allEvents.filter(e=>e.isAuto).length}):</span><span class="tabular">-${fmtS(totalAutoAll)}</span></div>
+    <div style="display:flex;justify-content:space-between;margin-bottom:6px;color:var(--muted);"><span>Simulados (${allEvents.filter(e=>!e.isAuto).length}):</span><span class="tabular">${totalSimAll>=0?"+":""}${fmtS(totalSimAll)}</span></div>
+    <div style="border-top:1px solid var(--border);padding-top:6px;display:flex;justify-content:space-between;font-size:13px;"><strong>Cierre este mes:</strong><strong class="tabular" style="color:${slDiff!==null && slDiff<0?"var(--red)":"var(--cyan)"};">${fmtS(monthEndBal)}</strong></div>
+    ${multiM ? `<div style="display:flex;justify-content:space-between;font-size:13px;margin-top:4px;"><strong>Al ${projEndStr.split("-").reverse().join("/")}:</strong><strong class="tabular" style="color:var(--amber);">${fmtS(projectedEndBal)}</strong></div>` : ""}
+    ${slDiff !== null ? `<div style="text-align:right;font-size:11px;margin-top:2px;color:${slDiff>=0?"var(--green-bright)":"var(--red)"};">${slDiff>=0?`✅ Este mes ${fmtS(slDiff)} arriba de Stop Loss`:`🚨 Este mes ${fmtS(Math.abs(slDiff))} debajo de Stop Loss`}</div>` : ""}
   `;
 
-  const combined = [...autoItems.map(a => ({ id: a.id, title: a.title, amount: Number(a.amount), type: "expense", date: a.dueDate, isAuto: true })), ...(ctx.state.simulated || []).map(s => ({ id: s.id, title: s.title, amount: Number(s.amount), type: s.type, date: s.date || dayKey(Date.now()), isAuto: false, userName: s.userName }))].sort((a, b) => a.date.localeCompare(b.date));
   listEl.innerHTML = ""; let runningBal = curBal;
-  combined.forEach(item => {
+  allEvents.forEach(item => {
     runningBal += item.type === "income" ? item.amount : -item.amount;
-    const r = document.createElement("div"); r.className = "tx-item"; r.style.borderColor = item.isAuto ? "rgba(56,189,248,0.28)" : "rgba(245,158,11,0.45)";
+    const r = document.createElement("div"); r.className = "tx-item";
+    r.style.borderColor = item.isAuto ? "rgba(56,189,248,0.28)" : "rgba(245,158,11,0.45)";
     r.innerHTML = `<div style="min-width:0;flex:1;"><div style="font-size:13px;font-weight:700;">${item.isAuto ? "📅" : "🔮"} ${item.title}</div><div style="font-size:11px;color:var(--muted);">${item.date.split("-").reverse().join("/")} · ${item.isAuto ? "Pago programado" : `Simulado (${item.userName||"Pareja"})`}</div><div style="font-size:11px;color:var(--cyan);margin-top:2px;" class="tabular">Saldo proyectado: <strong>${fmtS(runningBal)}</strong></div></div><div style="display:flex;align-items:center;gap:5px;"><span class="tabular" style="font-weight:800;font-size:13px;color:${item.type==="income"?"var(--green-bright)":"var(--red)"};">${item.type==="income"?"+":"-"}${fmtS(item.amount)}</span>${item.isAuto ? "" : `<button class="btn btn-green btn-sm btn-realize" title="Pasar a real">✅</button><button class="btn btn-ghost btn-sm btn-del-s" style="color:var(--red);">✕</button>`}</div>`;
     if (!item.isAuto) { r.querySelector(".btn-realize").onclick = () => ctx.realizeSim(item); r.querySelector(".btn-del-s").onclick = () => ctx.deleteSim(item.id); }
     listEl.appendChild(r);
   });
-  if (!combined.length) listEl.innerHTML = `<div style="text-align:center;color:var(--muted);font-size:12px;padding:14px;">Sin pagos ni gastos simulados este mes</div>`;
+  if (!allEvents.length) listEl.innerHTML = `<div style="text-align:center;color:var(--muted);font-size:12px;padding:14px;">Sin pagos ni gastos simulados</div>`;
 }
 
 export function renderSimModal() { if (ctx && !$("modal-sim").classList.contains("hidden")) renderProjectionPanel($("sim-modal-summary"), $("sim-list")); }
