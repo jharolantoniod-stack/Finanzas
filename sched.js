@@ -16,6 +16,15 @@ function advanceDate(dateStr, freq) {
   return `${nx.getFullYear()}-${p(nx.getMonth()+1)}-${p(nx.getDate())}`;
 }
 
+export function getPaymentAlertLevel(state) {
+  const pays = (state.scheduled || []).filter(s => s.active !== false && s.kind !== "event" && s.dueDate);
+  if (!pays.length) return null;
+  const minDiff = Math.min(...pays.map(s => daysDiff(s.dueDate)));
+  if (minDiff <= 0) return "red";
+  if (minDiff <= 3) return "amber";
+  return null;
+}
+
 export function getPendingMonthBills(state) {
   const n = new Date(), endM = `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,"0")}-31`;
   return (state.scheduled || []).filter(s => s.active !== false && s.kind !== "event" && s.dueDate <= endM).reduce((a, s) => a + Number(s.amount || 0), 0);
@@ -79,7 +88,7 @@ export function renderScheduledUI(state, ctx) {
 }
 
 async function markPaid(s, ctx) {
-  await ctx.saveTx({ type: "expense", amount: Number(s.amount), catId: s.catId || "servicios", desc: `Pago: ${s.title}`, timestamp: Date.now(), userId: ctx.state.user.uid, userName: ctx.state.user.name, userColor: ctx.state.user.color || "#38bdf8" }, null);
+  await ctx.saveTx({ type: "expense", amount: Number(s.amount), catId: s.catId || "servicios", desc: `Pago: ${s.title}`, timestamp: Date.now(), userId: ctx.state.user.uid, userName: ctx.state.user.name, userColor: ctx.state.user.color || "#38bdf8" }, null, false);
   const paid = (s.paidCount || 0) + 1, done = s.freq === "once" || (s.freq === "count" && paid >= Number(s.totalCount || 1));
   await ctx.saveSched({ ...s, paidCount: paid, active: !done, dueDate: done ? s.dueDate : advanceDate(s.dueDate, s.freq) }, s.id);
 }
@@ -117,8 +126,8 @@ export function openSchedModal(ex, state, ctx) {
   $("btn-save-sched").onclick = async () => {
     const title = $("sc-title").value.trim(), amount = Number($("sc-amount").value || 0);
     if (!title || (kind === "pay" && amount <= 0)) return ctx.toast(kind === "pay" ? "Pon nombre y monto" : "Pon el nombre del evento");
-    await ctx.saveSched({ kind, title, amount, dueDate: scDate, catId: $("sc-cat").value, freq: $("sc-freq").value, totalCount: Number($("sc-count").value || 2), paidCount: ex ? (ex.paidCount || 0) : 0, active: true }, ex ? ex.id : null);
     $("modal-sched").classList.add("hidden");
+    await ctx.saveSched({ kind, title, amount, dueDate: scDate, catId: $("sc-cat").value, freq: $("sc-freq").value, totalCount: Number($("sc-count").value || 2), paidCount: ex ? (ex.paidCount || 0) : 0, active: true }, ex ? ex.id : null);
   };
   $("modal-sched").classList.remove("hidden");
 }
