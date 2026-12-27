@@ -198,16 +198,20 @@
 </div>
 
 <div id="modal-tx" class="modal-backdrop hidden"><div class="modal-sheet">
-  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;gap:8px;"><button class="btn btn-ghost btn-sm" id="btn-close-tx">✕</button><div id="tx-modal-title" style="font-size:15px;font-weight:800;">Anotar Movimiento</div><button id="btn-save-tx" class="btn btn-primary btn-sm" style="padding:7px 14px;">✔ Guardar</button></div>
+  <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px;">
+    <button class="btn btn-ghost btn-sm" id="btn-close-tx">✕</button>
+    <div id="tx-modal-title" style="font-size:13.5px;font-weight:800;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Anotar Movimiento</div>
+    <label id="tx-fiado-row" style="display:flex;align-items:center;gap:4px;font-size:12px;font-weight:700;color:var(--amber);background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.5);border-radius:8px;padding:5px 7px;cursor:pointer;white-space:nowrap;">
+      <input id="chk-tx-fiado" type="checkbox" style="width:15px;height:15px;margin:0;" /> 🏪 Fiado
+    </label>
+    <button id="btn-save-tx" class="btn btn-primary btn-sm" style="padding:6px 11px;white-space:nowrap;">✔ Guardar</button>
+  </div>
+  <select id="tx-fiado-store" class="hidden" style="font-size:13px;padding:7px 9px;margin-bottom:8px;border-color:var(--amber);"></select>
   <div class="seg-bar" style="margin-bottom:8px;"><button class="seg-btn active" id="type-expense" style="background:var(--red);color:#fff;">📉 Gasto (-)</button><button class="seg-btn" id="type-income">📈 Ingreso (+)</button></div>
   <div class="tx-top-row"><input id="direct-amount" type="number" inputmode="decimal" step="0.01" placeholder="S/ 0.00" style="font-size:21px;font-weight:800;text-align:center;padding:10px 6px;" /><input id="tx-desc" type="text" placeholder="Descripción..." maxlength="80" autocomplete="off" /></div>
   <div id="desc-suggest" class="desc-suggest hidden"></div>
   <div id="quick-amt-bar" class="quick-amt-bar"></div><div id="tx-cat-grid" class="emoji-grid"></div>
   <div style="display:grid;grid-template-columns:1fr 110px;gap:7px;margin-top:8px;"><button type="button" id="btn-pick-date" class="btn btn-ghost" style="justify-content:flex-start;font-size:13px;">📅 Hoy</button><input id="tx-time" type="time" style="font-size:13px;text-align:center;" /></div>
-  <div id="tx-fiado-row" style="display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:center;margin-top:8px;">
-    <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;color:var(--amber);cursor:pointer;white-space:nowrap;"><input id="chk-tx-fiado" type="checkbox" style="width:18px;height:18px;" /> 🏪 Fiado</label>
-    <select id="tx-fiado-store" class="hidden" style="font-size:13px;padding:7px 9px;"></select>
-  </div>
   <div style="display:flex;gap:7px;margin-top:10px;"><button id="btn-delete-tx" class="btn btn-red hidden" style="flex:1;">🗑️ Eliminar</button><button id="btn-repeat-tx" class="btn btn-ghost hidden" style="flex:2;">🔁 Repetir hoy</button></div>
 </div></div>
 
