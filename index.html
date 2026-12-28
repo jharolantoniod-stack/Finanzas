@@ -15,46 +15,29 @@
 <body>
 <div id="toast" class="hidden"></div>
 
-<div id="login-screen">
-  <div class="login-card">
-    <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
-      <div class="brand-badge">S/</div>
-      <div><div style="font-weight:800;font-size:19px;">Finanzas de Pareja</div><div style="font-size:12px;color:var(--muted);">Control visual de gastos, ingresos y agenda</div></div>
-    </div>
-    <p style="font-size:12px;color:var(--muted);margin:10px 0 16px;">Acceso privado compartido. La sesión queda abierta automáticamente.</p>
-    <div id="demo-banner" class="hidden" style="background:rgba(245,158,11,0.12);border:1px solid var(--amber);border-radius:10px;padding:10px;font-size:12px;margin-bottom:14px;">⚠️ <strong>Modo Demo Local</strong></div>
-    <form id="login-form">
-      <div style="margin-bottom:10px;"><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Usuario o Correo</label><input id="login-user" type="text" placeholder="Ej. esposo o tu@correo.com" required autocomplete="username" /></div>
-      <div style="margin-bottom:14px;"><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Contraseña</label><input id="login-pass" type="password" placeholder="••••••" required autocomplete="current-password" /></div>
-      <button type="submit" class="btn btn-primary" style="width:100%;">Ingresar</button>
-    </form>
-    <button id="btn-demo-enter" class="btn btn-ghost hidden" style="width:100%;margin-top:10px;">🚀 Modo Demo</button>
-  </div>
-</div>
+<div id="login-screen"><div class="login-card">
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;"><div class="brand-badge">S/</div><div><div style="font-weight:800;font-size:19px;">Finanzas de Pareja</div><div style="font-size:12px;color:var(--muted);">Control visual de gastos, ingresos y agenda</div></div></div>
+  <p style="font-size:12px;color:var(--muted);margin:10px 0 16px;">Acceso privado compartido. Sesión abierta 7 días.</p>
+  <div id="demo-banner" class="hidden" style="background:rgba(245,158,11,0.12);border:1px solid var(--amber);border-radius:10px;padding:10px;font-size:12px;margin-bottom:14px;">⚠️ <strong>Modo Demo Local</strong></div>
+  <form id="login-form">
+    <div style="margin-bottom:10px;"><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Usuario o Correo</label><input id="login-user" type="text" placeholder="Ej. esposo o tu@correo.com" required autocomplete="username" /></div>
+    <div style="margin-bottom:14px;"><label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Contraseña</label><input id="login-pass" type="password" placeholder="••••••" required autocomplete="current-password" /></div>
+    <button type="submit" class="btn btn-primary" style="width:100%;">Ingresar</button>
+  </form>
+  <button id="btn-demo-enter" class="btn btn-ghost hidden" style="width:100%;margin-top:10px;">🚀 Modo Demo</button>
+</div></div>
 
 <div id="app-shell" class="hidden">
   <header class="topbar">
-    <div style="display:flex;align-items:center;gap:7px;">
-      <div class="brand-badge" style="width:29px;height:29px;font-size:12px;">S/</div>
-      <div><div style="font-weight:800;font-size:13.5px;line-height:1.1;">Finanzas</div><div id="sync-status" style="font-size:9.5px;color:var(--green-bright);">● En línea</div></div>
-    </div>
-    <div style="display:flex;align-items:center;gap:5px;">
-      <button id="btn-top-sched" class="user-pill">📅 <span id="nav-sched-badge" class="badge-count hidden">0</span></button>
-      <button id="btn-top-notes" class="user-pill">💬 <span id="nav-notes-badge" class="badge-count hidden">0</span></button>
-      <div id="active-user-pill" class="user-pill"><span class="dot" style="background:var(--cyan);"></span><span id="active-user-name">User</span></div>
-    </div>
+    <div style="display:flex;align-items:center;gap:7px;"><div class="brand-badge" style="width:29px;height:29px;font-size:12px;">S/</div><div><div style="font-weight:800;font-size:13.5px;line-height:1.1;">Finanzas</div><div id="sync-status" style="font-size:9.5px;color:var(--green-bright);">● En línea</div></div></div>
+    <div style="display:flex;align-items:center;gap:5px;"><button id="btn-top-sched" class="user-pill">📅 <span id="nav-sched-badge" class="badge-count hidden">0</span></button><button id="btn-top-notes" class="user-pill">💬 <span id="nav-notes-badge" class="badge-count hidden">0</span></button><div id="active-user-pill" class="user-pill"><span class="dot" style="background:var(--cyan);"></span><span id="active-user-name">User</span></div></div>
   </header>
 
   <div id="sched-alert-banner"></div>
   <div id="notes-alert-banner"></div>
 
   <main id="tab-charts" class="section">
-    <div class="seg-bar" style="margin-bottom:9px;">
-      <button class="seg-btn active" data-ctf="auto">Auto</button><button class="seg-btn" data-ctf="days">Días</button>
-      <button class="seg-btn" data-ctf="week">Sem.</button><button class="seg-btn" data-ctf="month">Mes</button>
-      <button class="seg-btn" data-ctf="quarter">Trim.</button><button class="seg-btn" data-ctf="year">Año</button>
-    </div>
-
+    <div class="seg-bar" style="margin-bottom:9px;"><button class="seg-btn active" data-ctf="auto">Auto</button><button class="seg-btn" data-ctf="days">Días</button><button class="seg-btn" data-ctf="week">Sem.</button><button class="seg-btn" data-ctf="month">Mes</button><button class="seg-btn" data-ctf="quarter">Trim.</button><button class="seg-btn" data-ctf="year">Año</button></div>
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;">
         <div><div style="font-size:10.5px;color:var(--muted);text-transform:uppercase;">Capital / Saldo Actual</div><div id="kpi-balance" class="tabular" style="font-size:27px;font-weight:800;margin-top:2px;">S/ 0.00</div></div>
@@ -64,53 +47,25 @@
         <div class="kpi-box"><div class="kpi-label" id="lbl-period-net">Ahorro</div><div id="kpi-net" class="kpi-val tabular">S/ 0.00</div><div id="kpi-net-pct" style="font-size:10.5px;color:var(--muted);margin-top:2px;">0%</div></div>
         <div class="kpi-box"><div class="kpi-label">Flujo del Periodo</div><div style="font-size:13px;font-weight:700;margin-top:4px;" class="tabular"><span style="color:var(--green-bright);" id="kpi-inc">+S/ 0</span></div><div style="font-size:13px;font-weight:700;" class="tabular"><span style="color:var(--red);" id="kpi-exp">-S/ 0</span></div></div>
       </div>
-      <div style="margin-top:9px;padding:7px 9px;background:var(--bg);border-radius:8px;font-size:11px;color:var(--muted);display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;">
-        <span id="kpi-free-real">Libre real: <strong style="color:var(--cyan);">S/ 0.00</strong></span><span id="period-vs-prev" class="tabular">--</span>
-      </div>
+      <div style="margin-top:9px;padding:7px 9px;background:var(--bg);border-radius:8px;font-size:11px;color:var(--muted);display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;"><span id="kpi-free-real">Libre real: <strong style="color:var(--cyan);">S/ 0.00</strong></span><span id="period-vs-prev" class="tabular">--</span></div>
     </div>
 
     <div class="card" id="main-chart-card" style="padding:11px;">
-      <div class="chart-toolbar">
-        <div style="font-size:12px;font-weight:700;">📈 Capital y Proyección</div>
-        <div class="pip-group">
-          <button class="pip-btn" id="btn-toggle-ma" style="border-color:rgba(168,85,247,0.5);">〰️ MA</button>
-          <button class="pip-btn" id="btn-toggle-hourly">⏱️ Horas</button>
-          <button class="pip-btn active" id="btn-toggle-proj">👁️ Proy.</button>
-          <button class="pip-btn" id="btn-open-sim" style="border-color:var(--amber);color:var(--amber);">🔮 Simular</button>
-          <button class="pip-btn active" data-pip="auto">Auto</button>
-          <button class="pip-btn" data-pip="10">10</button><button class="pip-btn" data-pip="50">50</button><button class="pip-btn" data-pip="100">100</button>
-          <button class="pip-btn" id="btn-fs-main" style="color:var(--cyan);">⛶</button>
-        </div>
-      </div>
+      <div class="chart-toolbar"><div style="font-size:12px;font-weight:700;">📈 Capital y Proyección</div><div class="pip-group"><button class="pip-btn" id="btn-toggle-ma" style="border-color:rgba(168,85,247,0.5);">〰️ MA</button><button class="pip-btn" id="btn-toggle-hourly">⏱️ Horas</button><button class="pip-btn active" id="btn-toggle-proj">👁️ Proy.</button><button class="pip-btn" id="btn-open-sim" style="border-color:var(--amber);color:var(--amber);">🔮 Simular</button><button class="pip-btn active" data-pip="auto">Auto</button><button class="pip-btn" data-pip="10">10</button><button class="pip-btn" data-pip="50">50</button><button class="pip-btn" data-pip="100">100</button><button class="pip-btn" id="btn-fs-main" style="color:var(--cyan);">⛶</button></div></div>
       <div class="chart-legend-bar"><span id="crosshair-date" style="color:var(--text);">Desliza o toca un día</span><span id="crosshair-val" class="tabular" style="color:var(--cyan);font-weight:700;">--</span></div>
       <div id="tv-main-chart" class="chart-box" style="height:310px;"></div>
       <div id="proj-summary" class="hidden" style="margin-top:7px;padding:7px 9px;background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.4);border-radius:9px;font-size:11.5px;display:flex;justify-content:space-between;align-items:center;gap:6px;"></div>
-      <div class="sl-header">
-        <div style="flex:1;min-width:0;"><div style="font-size:11px;font-weight:700;color:var(--red);">🛑 Límite Stop Loss</div><div id="sl-subtext" style="font-size:11px;color:var(--muted);margin-top:2px;">Fija tu límite del mes</div></div>
-        <button id="btn-config-sl" class="btn btn-ghost btn-sm">⚙️ Fijar</button>
-      </div>
+      <div class="sl-header"><div style="flex:1;min-width:0;"><div style="font-size:11px;font-weight:700;color:var(--red);">🛑 Límite Stop Loss</div><div id="sl-subtext" style="font-size:11px;color:var(--muted);margin-top:2px;">Fija tu límite del mes</div></div><button id="btn-config-sl" class="btn btn-ghost btn-sm">⚙️ Fijar</button></div>
       <div id="sl-daily-left" class="sl-3grid"></div>
       <div class="progress-track"><div id="sl-progress" class="progress-fill" style="width:0%;background:var(--green);"></div></div>
     </div>
 
     <div class="card" style="padding:11px;">
-      <div class="chart-toolbar">
-        <div style="font-size:12px;font-weight:700;">📉 Curvas por Categoría</div>
-        <div style="display:flex;gap:5px;align-items:center;">
-          <div class="seg-bar" style="width:auto;"><button class="seg-btn active" id="trend-mode-groups" style="padding:4px 8px;">Grupos</button><button class="seg-btn" id="trend-mode-cats" style="padding:4px 8px;">Categ.</button></div>
-          <button class="pip-btn" id="btn-fs-trend" style="color:var(--cyan);">⛶</button>
-        </div>
-      </div>
+      <div class="chart-toolbar"><div style="font-size:12px;font-weight:700;">📉 Curvas por Categoría</div><div style="display:flex;gap:5px;align-items:center;"><div class="seg-bar" style="width:auto;"><button class="seg-btn active" id="trend-mode-groups" style="padding:4px 8px;">Grupos</button><button class="seg-btn" id="trend-mode-cats" style="padding:4px 8px;">Categ.</button></div><button class="pip-btn" id="btn-fs-trend" style="color:var(--cyan);">⛶</button></div></div>
       <div id="trend-chips" class="chip-wrap"></div><div id="tv-trend-chart" class="chart-box" style="height:190px;"></div>
     </div>
 
-    <div class="card" id="capital-report-card">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;gap:6px;">
-        <div style="font-size:14px;font-weight:800;">🧠 Informe y Sugerencias</div>
-        <div style="display:flex;gap:5px;align-items:center;"><button id="btn-open-ai" class="btn btn-primary btn-sm">✨ Asesor IA</button><span id="report-status-pill" class="badge-up">--</span></div>
-      </div>
-      <div id="report-lines"></div>
-    </div>
+    <div class="card" id="capital-report-card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;"><div style="font-size:14px;font-weight:800;">🧠 Informe y Sugerencias</div><span id="report-status-pill" class="badge-up">--</span></div><div id="report-lines"></div></div>
   </main>
 
   <main id="tab-donuts" class="section hidden">
@@ -124,19 +79,20 @@
       <div id="dist-list"></div>
     </div>
     <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><button id="btn-yr-prev" class="btn btn-ghost btn-sm">◀</button><strong id="yr-title-lbl" style="font-size:13px;">📊 Comparativa (Ene - Dic)</strong><button id="btn-yr-next" class="btn btn-ghost btn-sm">▶</button></div>
-      <div id="yr-bars-grid" class="yr-grid"></div>
-      <div id="yr-bar-info" style="font-size:11.5px;color:var(--muted);text-align:center;margin-top:8px;" class="tabular"></div>
+      <div style="font-size:13px;font-weight:800;margin-bottom:6px;">💳 Por Método de Pago (Crédito / Débito)</div>
+      <div id="pay-summary-totals" class="kpi-grid" style="margin-top:0;margin-bottom:9px;"></div>
+      <div id="pay-donut-chips" class="chip-wrap"></div>
+      <div class="donut-center-wrap"><svg id="pay-donut-svg" class="donut-svg" viewBox="0 0 42 42"></svg><div class="donut-center-text"><div id="pay-donut-center-lbl" style="font-size:10px;color:var(--muted);text-transform:uppercase;">Por Método</div><div id="pay-donut-total" class="tabular" style="font-size:15px;font-weight:800;">S/ 0.00</div></div></div>
+      <div id="pay-donut-list"></div>
+    </div>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><button id="btn-yr-prev" class="btn btn-ghost btn-sm">◀</button><strong id="yr-title-lbl" style="font-size:13px;">📊 Comparativa 2026 (Ene - Dic)</strong><button id="btn-yr-next" class="btn btn-ghost btn-sm">▶</button></div>
+      <div id="yr-bars-grid" class="yr-grid"></div><div id="yr-bar-info" style="font-size:11.5px;color:var(--muted);text-align:center;margin-top:8px;" class="tabular"></div>
     </div>
   </main>
 
   <main id="tab-records" class="section hidden">
-    <div class="seg-bar" style="margin-bottom:8px;">
-      <button class="seg-btn active" id="rec-sub-daily">📋 Mov.</button>
-      <button class="seg-btn" id="rec-sub-sched">📅 Agenda</button>
-      <button class="seg-btn" id="rec-sub-proj">🔮 Proy.</button>
-      <button class="seg-btn" id="rec-sub-fiado">🏪 Fiados</button>
-    </div>
+    <div class="seg-bar" style="margin-bottom:8px;"><button class="seg-btn active" id="rec-sub-daily">📋 Movimientos</button><button class="seg-btn" id="rec-sub-sched">📅 Agenda</button><button class="seg-btn" id="rec-sub-proj">🔮 Proyección</button></div>
     <div id="daily-view">
       <div class="seg-bar" style="margin-bottom:8px;"><button class="seg-btn" data-rtf="day">Por Día</button><button class="seg-btn" data-rtf="week">Por Semana</button><button class="seg-btn active" data-rtf="month">Mensual</button><button class="seg-btn" data-rtf="year">Anual</button></div>
       <div class="period-nav"><button id="btn-prev-r">◀</button><span id="lbl-period-r" style="font-size:13px;font-weight:700;cursor:pointer;">Este Mes</span><button id="btn-next-r">▶</button></div>
@@ -148,69 +104,33 @@
         <div id="history-list"></div>
       </div>
     </div>
-    <div id="sched-view" class="hidden"><div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><div style="font-size:14px;font-weight:800;">📅 Pagos y Eventos</div><button id="btn-new-sched" class="btn btn-primary btn-sm">+ Agregar</button></div><p style="font-size:11.5px;color:var(--muted);margin:0 0 10px;">Pagos: aviso ámbar/rojo (teñirán la app al acercarse). Eventos: verde 🟢.</p><div id="sched-list"></div></div></div>
+    <div id="sched-view" class="hidden"><div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><div style="font-size:14px;font-weight:800;">📅 Pagos y Eventos</div><button id="btn-new-sched" class="btn btn-primary btn-sm">+ Agregar</button></div><p style="font-size:11.5px;color:var(--muted);margin:0 0 10px;">Pagos: aviso ámbar/rojo (teñirán la app). Eventos: verde 🟢.</p><div id="sched-list"></div></div></div>
     <div id="proj-view" class="hidden"><div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;gap:6px;"><div style="font-size:14px;font-weight:800;">🔮 Proyección Combinada</div><div style="display:flex;gap:5px;"><button id="btn-rec-clear-sim" class="btn btn-red btn-sm">🗑️ Limpiar</button><button id="btn-rec-open-sim" class="btn btn-primary btn-sm">+ Simular</button></div></div><div id="rec-proj-summary" style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:9px 11px;font-size:12px;margin-bottom:10px;"></div><div id="rec-proj-list"></div></div></div>
-    <div id="fiado-view" class="hidden"><div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;gap:6px;"><div style="font-size:14px;font-weight:800;">🏪 Fiados por Tienda</div><button id="btn-new-fstore" class="btn btn-primary btn-sm">+ Tienda</button></div>
-      <p style="font-size:11.5px;color:var(--muted);margin:0 0 10px;">Ya cuentan en gráficos y donas en su propia categoría. Al tocar <strong>✅ Pagar</strong> solo se quita la etiqueta FIADO.</p>
-      <div id="fiados-list"></div>
-    </div></div>
   </main>
 
   <main id="tab-settings" class="section hidden">
-    <div class="card">
-      <div style="font-size:14px;font-weight:700;margin-bottom:8px;">🎨 Mi Tema (9 Colores y Letra)</div>
-      <div class="theme-swatches">
-        <button type="button" class="swatch-btn" data-th="dark" style="background:#131722;" title="TradingView">🌑</button>
-        <button type="button" class="swatch-btn" data-th="navy" style="background:#0f172a;" title="Azul Noche">🌌</button>
-        <button type="button" class="swatch-btn" data-th="forest" style="background:#0e1f18;" title="Bosque">🌿</button>
-        <button type="button" class="swatch-btn" data-th="wine" style="background:#1e1121;" title="Vino">🍷</button>
-        <button type="button" class="swatch-btn" data-th="sunset" style="background:#21160b;" title="Atardecer">🌅</button>
-        <button type="button" class="swatch-btn" data-th="ocean" style="background:#082026;" title="Océano">🌊</button>
-        <button type="button" class="swatch-btn" data-th="cyber" style="background:#120924;" title="Cyberpunk">🤖</button>
-        <button type="button" class="swatch-btn" data-th="light" style="background:#ffffff;color:#0f172a;" title="Claro">☀️</button>
-        <button type="button" class="swatch-btn" data-th="pastel" style="background:#fce7f3;color:#831843;" title="Rosa Pastel">🌸</button>
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;"><select id="sel-font"><option value="sys">Letra: Moderna</option><option value="round">Letra: Redondeada</option><option value="serif">Letra: Clásica</option><option value="mono">Letra: Terminal</option></select><select id="sel-fsize"><option value="1">Tamaño: Normal</option><option value="1.08">Tamaño: Mediana</option><option value="1.18">Tamaño: Grande</option></select></div>
-    </div>
+    <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><div style="font-size:14px;font-weight:700;">💳 Métodos de Pago (Tarjetas / Cuentas)</div><button id="btn-new-pay" class="btn btn-green btn-sm">+ Nuevo</button></div><div id="settings-pay-list"></div></div>
+    <div class="card"><div style="font-size:14px;font-weight:700;margin-bottom:8px;">🎨 Mi Tema (9 Colores y Letra)</div><div class="theme-swatches"><button type="button" class="swatch-btn" data-th="dark" style="background:#131722;">🌑</button><button type="button" class="swatch-btn" data-th="navy" style="background:#0f172a;">🌌</button><button type="button" class="swatch-btn" data-th="forest" style="background:#0e1f18;">🌿</button><button type="button" class="swatch-btn" data-th="wine" style="background:#1e1121;">🍷</button><button type="button" class="swatch-btn" data-th="sunset" style="background:#21160b;">🌅</button><button type="button" class="swatch-btn" data-th="ocean" style="background:#082026;">🌊</button><button type="button" class="swatch-btn" data-th="cyber" style="background:#120924;">🤖</button><button type="button" class="swatch-btn" data-th="light" style="background:#ffffff;color:#0f172a;">☀️</button><button type="button" class="swatch-btn" data-th="pastel" style="background:#fce7f3;color:#831843;">🌸</button></div><div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;"><select id="sel-font"><option value="sys">Letra: Moderna</option><option value="round">Letra: Redondeada</option><option value="serif">Letra: Clásica</option><option value="mono">Letra: Terminal</option></select><select id="sel-fsize"><option value="1">Tamaño: Normal</option><option value="1.08">Tamaño: Mediana</option><option value="1.18">Tamaño: Grande</option></select></div></div>
     <div class="card"><div style="font-size:14px;font-weight:700;margin-bottom:7px;">🏦 Saldo / Capital Inicial (S/)</div><div style="display:flex;gap:6px;align-items:center;"><button type="button" id="btn-cap-sign" class="btn btn-ghost btn-sm" style="min-width:86px;padding:10px 8px;">+ A favor</button><input id="input-init-capital" type="number" inputmode="decimal" step="0.01" placeholder="Ej. 5000" /><button id="btn-save-capital" class="btn btn-primary">Guardar</button></div></div>
-    <div class="card"><div style="font-size:14px;font-weight:700;margin-bottom:6px;">✨ Asesor IA (Google Gemini)</div><div style="display:flex;gap:6px;"><input id="input-ai-key" type="password" placeholder="Clave API (de aistudio.google.com)" style="font-size:13px;" /><button id="btn-save-ai" class="btn btn-primary btn-sm">Guardar</button></div></div>
-    <div class="card">
-      <div style="font-size:14px;font-weight:700;margin-bottom:6px;">🔔 Notificaciones Telegram (Push)</div>
-      <div style="display:grid;grid-template-columns:1fr;gap:6px;margin-bottom:7px;"><input id="input-tg-token" type="text" placeholder="Bot Token (de @BotFather)" style="font-size:13px;" /><input id="input-tg-chat" type="text" placeholder="Mi Chat ID (de @getmyid_bot)" style="font-size:13px;" /></div>
-      <label style="display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--muted);margin-bottom:8px;cursor:pointer;"><input id="chk-tg-movs" type="checkbox" checked style="width:16px;height:16px;" /> Avisar también al anotar gastos o ingresos</label>
-      <div style="display:flex;gap:7px;"><button id="btn-test-tg" class="btn btn-ghost btn-sm">🧪 Probar</button><button id="btn-save-tg" class="btn btn-primary btn-sm" style="flex:1;">Guardar Telegram</button></div>
-    </div>
+    <div class="card"><div style="font-size:14px;font-weight:700;margin-bottom:6px;">🔔 Notificaciones Telegram (Push)</div><div style="display:grid;grid-template-columns:1fr;gap:6px;margin-bottom:7px;"><input id="input-tg-token" type="text" placeholder="Bot Token (de @BotFather)" style="font-size:13px;" /><input id="input-tg-chat" type="text" placeholder="Mi Chat ID (de @getmyid_bot)" style="font-size:13px;" /></div><label style="display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--muted);margin-bottom:8px;cursor:pointer;"><input id="chk-tg-movs" type="checkbox" checked style="width:16px;height:16px;" /> Avisar también al anotar gastos o ingresos</label><div style="display:flex;gap:7px;"><button id="btn-test-tg" class="btn btn-ghost btn-sm">🧪 Probar</button><button id="btn-save-tg" class="btn btn-primary btn-sm" style="flex:1;">Guardar Telegram</button></div></div>
     <div class="card"><div style="font-size:14px;font-weight:700;margin-bottom:7px;">⚡ 4 Montos Frecuentes (S/)</div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px;"><input id="qa-0" type="number" step="0.1" /><input id="qa-1" type="number" step="0.1" /><input id="qa-2" type="number" step="0.1" /><input id="qa-3" type="number" step="0.1" /></div><button id="btn-save-qa" class="btn btn-ghost btn-sm" style="width:100%;">Guardar Botones Rápidos</button></div>
     <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><div style="font-size:14px;font-weight:700;">🏷️ Categorías (toca para editar)</div><button id="btn-new-cat" class="btn btn-green btn-sm">+ Nueva</button></div><div id="settings-cat-list"></div></div>
     <div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><div style="font-size:14px;font-weight:700;">👨‍👩‍👧 Usuarios</div><button id="btn-new-member" class="btn btn-primary btn-sm">+ Agregar</button></div><div id="family-list"></div></div>
-    <div class="card" style="display:flex;flex-direction:column;gap:8px;"><button id="btn-open-manual" class="btn btn-ghost">📖 Manual de Uso (Guía Rápida)</button><button id="btn-export-settings-excel" class="btn btn-ghost">📋 Copiar todo el año a Excel</button><button id="btn-logout" class="btn btn-red">Cerrar Sesión</button></div>
+    <div class="card" style="display:flex;flex-direction:column;gap:8px;"><button id="btn-open-manual" class="btn btn-ghost">📖 Manual de Uso</button><button id="btn-export-settings-excel" class="btn btn-ghost">📋 Copiar todo el año a Excel</button><button id="btn-logout" class="btn btn-red">Cerrar Sesión</button></div>
     <div style="text-align:center;font-size:10.5px;color:var(--muted);padding:4px 0 12px;">Gráficos: <a href="https://www.tradingview.com/" target="_blank" style="color:var(--muted);">TradingView Lightweight Charts™</a></div>
   </main>
 
-  <nav class="bottom-nav">
-    <button class="nav-item active" data-tab="charts"><span class="nav-icon">📈</span><span>Gráficos</span></button>
-    <button class="nav-item" data-tab="donuts"><span class="nav-icon">🍩</span><span>Porcentajes</span></button>
-    <button class="fab" id="btn-open-add">+</button>
-    <button class="nav-item" data-tab="records"><span class="nav-icon">📋</span><span>Registros</span></button>
-    <button class="nav-item" data-tab="settings"><span class="nav-icon">⚙️</span><span>Ajustes</span></button>
-  </nav>
+  <nav class="bottom-nav"><button class="nav-item active" data-tab="charts"><span class="nav-icon">📈</span><span>Gráficos</span></button><button class="nav-item" data-tab="donuts"><span class="nav-icon">🍩</span><span>Porcentajes</span></button><button class="fab" id="btn-open-add">+</button><button class="nav-item" data-tab="records"><span class="nav-icon">📋</span><span>Registros</span></button><button class="nav-item" data-tab="settings"><span class="nav-icon">⚙️</span><span>Ajustes</span></button></nav>
 </div>
 
 <div id="modal-tx" class="modal-backdrop hidden"><div class="modal-sheet">
-  <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px;">
-    <button class="btn btn-ghost btn-sm" id="btn-close-tx">✕</button>
-    <div id="tx-modal-title" style="font-size:13.5px;font-weight:800;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Anotar Movimiento</div>
-    <label id="tx-fiado-row" style="display:flex;align-items:center;gap:4px;font-size:12px;font-weight:700;color:var(--amber);background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.5);border-radius:8px;padding:5px 7px;cursor:pointer;white-space:nowrap;">
-      <input id="chk-tx-fiado" type="checkbox" style="width:15px;height:15px;margin:0;" /> 🏪 Fiado
-    </label>
-    <button id="btn-save-tx" class="btn btn-primary btn-sm" style="padding:6px 11px;white-space:nowrap;">✔ Guardar</button>
-  </div>
-  <select id="tx-fiado-store" class="hidden" style="font-size:13px;padding:7px 9px;margin-bottom:8px;border-color:var(--amber);"></select>
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;gap:8px;"><button class="btn btn-ghost btn-sm" id="btn-close-tx">✕</button><div id="tx-modal-title" style="font-size:15px;font-weight:800;">Anotar Movimiento</div><button id="btn-save-tx" class="btn btn-primary btn-sm" style="padding:7px 14px;">✔ Guardar</button></div>
   <div class="seg-bar" style="margin-bottom:8px;"><button class="seg-btn active" id="type-expense" style="background:var(--red);color:#fff;">📉 Gasto (-)</button><button class="seg-btn" id="type-income">📈 Ingreso (+)</button></div>
   <div class="tx-top-row"><input id="direct-amount" type="number" inputmode="decimal" step="0.01" placeholder="S/ 0.00" style="font-size:21px;font-weight:800;text-align:center;padding:10px 6px;" /><input id="tx-desc" type="text" placeholder="Descripción..." maxlength="80" autocomplete="off" /></div>
   <div id="desc-suggest" class="desc-suggest hidden"></div>
-  <div id="quick-amt-bar" class="quick-amt-bar"></div><div id="tx-cat-grid" class="emoji-grid"></div>
+  <div id="quick-amt-bar" class="quick-amt-bar"></div>
+  <div id="tx-cat-grid" class="emoji-grid"></div>
+  <div id="tx-pay-bar" class="pay-pills"></div>
   <div style="display:grid;grid-template-columns:1fr 110px;gap:7px;margin-top:8px;"><button type="button" id="btn-pick-date" class="btn btn-ghost" style="justify-content:flex-start;font-size:13px;">📅 Hoy</button><input id="tx-time" type="time" style="font-size:13px;text-align:center;" /></div>
   <div style="display:flex;gap:7px;margin-top:10px;"><button id="btn-delete-tx" class="btn btn-red hidden" style="flex:1;">🗑️ Eliminar</button><button id="btn-repeat-tx" class="btn btn-ghost hidden" style="flex:2;">🔁 Repetir hoy</button></div>
 </div></div>
@@ -231,9 +151,7 @@
   <div id="cal-grid" class="cal-grid"></div>
 </div></div>
 
-<div id="big-confirm" class="big-confirm hidden">
-  <div id="big-confirm-card" class="big-confirm-card"><div id="bc-icon" style="font-size:44px;margin-bottom:6px;">✅</div><div id="bc-title" style="font-size:18px;font-weight:800;">¡Guardado!</div><div id="bc-sub" class="tabular" style="font-size:14px;color:var(--cyan);margin-top:6px;"></div></div>
-</div>
+<div id="big-confirm" class="big-confirm hidden"><div id="big-confirm-card" class="big-confirm-card"><div id="bc-icon" style="font-size:44px;margin-bottom:6px;">✅</div><div id="bc-title" style="font-size:18px;font-weight:800;">¡Guardado!</div><div id="bc-sub" class="tabular" style="font-size:14px;color:var(--cyan);margin-top:6px;"></div></div></div>
 
 <div id="modals-root"></div>
 <script type="module" src="./app.js?v=27"></script>
