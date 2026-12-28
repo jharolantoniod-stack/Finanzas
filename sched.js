@@ -1,6 +1,6 @@
 import { fmtS } from './charts.js';
 import { openCalendar } from './calendar.js';
-import { openPickPayModal } from './payments.js';
+import { openPickPayModal, openPayCardModal, getCardStats, getPayMethod } from './payments.js';
 
 const $ = id => document.getElementById(id);
 const todayStr = () => { const d = new Date(), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; };
@@ -26,7 +26,7 @@ export function getPaymentAlertLevel(state) {
 
 export function getPendingMonthBills(state) {
   const n = new Date(), endM = `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,"0")}-31`;
-  return (state.scheduled || []).filter(s => s.active !== false && s.kind !== "event" && s.dueDate <= endM).reduce((a, s) => a + Number(s.amount || 0), 0);
+  return (state.scheduled || []).filter(s => s.active !== false && !s.isCardBill && s.kind !== "event" && s.dueDate <= endM).reduce((a, s) => a + Number(s.amount || 0), 0);
 }
 
 export function openCalReminder(s) {
@@ -36,44 +36,62 @@ export function openCalReminder(s) {
   window.open(`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(`${ico} ${s.title}${Number(s.amount)>0?" ("+fmtS(s.amount)+")":""}`)}&dates=${ds}T090000/${ds}T093000&details=${encodeURIComponent("Fecha: " + s.dueDate + " — Finanzas de Pareja")}`, "_blank");
 }
 
+function getLiveAmount(state, s) {
+  if (s.isCardBill && s.cardPayId) {
+    const pm = getPayMethod(state, s.cardPayId);
+    if (pm && pm.id === s.cardPayId) return getCardStats(state, pm).used;
+  }
+  return Number(s.amount || 0);
+}
+
 export function renderScheduledUI(state, ctx) {
   const items = (state.scheduled || []).filter(s => s.active !== false).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   const alerts = items.filter(s => { const diff = daysDiff(s.dueDate); return s.kind === "event" ? (diff >= 0 && diff <= 3) : (diff <= 3); });
   const badge = $("nav-sched-badge"), monthPending = items.filter(s => daysDiff(s.dueDate) <= 30 && (s.kind !== "event" || daysDiff(s.dueDate) >= 0)).length;
-  badge.textContent = String(monthPending); badge.classList.toggle("hidden", monthPending === 0);
+  if (badge) { badge.textContent = String(monthPending); badge.classList.toggle("hidden", monthPending === 0); }
 
-  const banner = $("sched-alert-banner"); banner.innerHTML = "";
-  alerts.forEach(s => {
-    const diff = daysDiff(s.dueDate), div = document.createElement("div");
-    if (s.kind === "event") {
-      div.className = "alert-banner alert-event";
-      div.innerHTML = `<div>${diff===0?"🎉 <strong>¡ES HOY!:</strong>":"🎉 <strong>En "+diff+"d:</strong>"} ${s.title}${Number(s.amount)>0?` (${fmtS(s.amount)})`:""}</div><button class="btn btn-green btn-sm">✔ Listo</button>`;
-      div.querySelector("button").onclick = () => completeEvent(s, ctx);
-    } else {
-      const isOver = diff < 0;
-      div.className = `alert-banner ${isOver ? "alert-overdue" : "alert-warn"}`;
-      div.innerHTML = `<div>${isOver?"🚨 <strong>VENCIDO hace "+Math.abs(diff)+"d:</strong>":diff===0?"⏰ <strong>PAGO HOY:</strong>":"⏰ <strong>En "+diff+"d:</strong>"} ${s.title} <strong class="tabular">${fmtS(s.amount)}</strong></div><button class="btn btn-green btn-sm">✅ Pagado</button>`;
-      div.querySelector("button").onclick = () => markPaid(s, ctx);
-    }
-    banner.appendChild(div);
-  });
+  const banner = $("sched-alert-banner");
+  if (banner) {
+    banner.innerHTML = "";
+    alerts.forEach(s => {
+      const diff = daysDiff(s.dueDate), liveAmt = getLiveAmount(state, s), div = document.createElement("div");
+      if (s.kind === "event") {
+        div.className = "alert-banner alert-event";
+        div.innerHTML = `<div>${diff===0?"🎉 <strong>¡ES HOY!:</strong>":"🎉 <strong>En "+diff+"d:</strong>"} ${s.title}${liveAmt>0?` (${fmtS(liveAmt)})`:""}</div><button class="btn btn-green btn-sm">✔ Listo</button>`;
+        div.querySelector("button").onclick = () => completeEvent(s, ctx);
+      } else {
+        const isOver = diff < 0;
+        div.className = `alert-banner ${isOver ? "alert-overdue" : "alert-warn"}`;
+        div.innerHTML = `<div>${isOver?"🚨 <strong>VENCIDO hace "+Math.abs(diff)+"d:</strong>":diff===0?"⏰ <strong>PAGO HOY:</strong>":"⏰ <strong>En "+diff+"d:</strong>"} ${s.title} <strong class="tabular">${fmtS(liveAmt)}</strong></div><button class="btn btn-green btn-sm">${s.isCardBill?"💸 Abonar":"✅ Pagado"}</button>`;
+        div.querySelector("button").onclick = () => s.isCardBill ? payCardBill(s, state, ctx) : markPaid(s, ctx);
+      }
+      banner.appendChild(div);
+    });
+  }
 
   const listBox = $("sched-list"); if (!listBox) return;
   const all = [...(state.scheduled || [])].sort((a, b) => (b.active !== false) - (a.active !== false) || a.dueDate.localeCompare(b.dueDate));
   listBox.innerHTML = all.length ? "" : `<div style="text-align:center;color:var(--muted);padding:18px;font-size:13px;">No hay pagos ni eventos aún</div>`;
   all.forEach(s => {
-    const diff = daysDiff(s.dueDate), isEv = s.kind === "event", active = s.active !== false;
+    const diff = daysDiff(s.dueDate), isEv = s.kind === "event", active = s.active !== false, liveAmt = getLiveAmount(state, s);
+    const pm = s.isCardBill ? getPayMethod(state, s.cardPayId) : null;
     const cat = state.categories.find(c => c.id === s.catId) || { emoji: isEv ? "🎉" : "💳" };
+    const emoji = isEv ? "🎉" : (pm ? pm.emoji : cat.emoji);
     let tag = !active ? `<span class="badge-up">✔ Listo</span>` : isEv ? (diff === 0 ? `<span class="badge-up">HOY</span>` : diff > 0 && diff <= 3 ? `<span class="badge-up">En ${diff}d</span>` : `<span style="color:var(--muted);font-size:11px;">${s.dueDate.split("-").reverse().join("/")}</span>`)
       : (diff < 0 ? `<span class="badge-down">VENCIDO (${Math.abs(diff)}d)</span>` : diff <= 3 ? `<span class="badge-flat">En ${diff}d</span>` : `<span style="color:var(--muted);font-size:11px;">${s.dueDate.split("-").reverse().join("/")}</span>`);
-    const freqTxt = s.freq === "monthly" ? "Mensual" : s.freq === "yearly" ? "Anual" : s.freq === "count" ? `Cuota ${(s.paidCount||0)+1}/${s.totalCount||1}` : "1 vez";
+    const freqTxt = s.isCardBill ? "Tarjeta (Mensual)" : (s.freq === "monthly" ? "Mensual" : s.freq === "yearly" ? "Anual" : s.freq === "count" ? `Cuota ${(s.paidCount||0)+1}/${s.totalCount||1}` : "1 vez");
     const row = document.createElement("div"); row.className = "tx-item";
     row.style.borderColor = isEv && active && diff <= 3 && diff >= 0 ? "rgba(0,230,118,0.5)" : "";
-    row.innerHTML = `<div style="display:flex;align-items:center;gap:9px;flex:1;min-width:0;"><div class="tx-emoji">${isEv ? "🎉" : cat.emoji}</div><div style="min-width:0;"><div style="font-size:13px;font-weight:700;">${s.title}</div><div style="font-size:11px;color:var(--muted);">${freqTxt} · ${tag}</div></div></div><div style="display:flex;align-items:center;gap:6px;">${Number(s.amount)>0?`<div class="tabular" style="font-weight:800;font-size:13px;">${fmtS(s.amount)}</div>`:""}${active ? `<button class="btn btn-green btn-sm">${isEv?"✔":"✅"}</button>` : ""}</div>`;
+    row.innerHTML = `<div style="display:flex;align-items:center;gap:9px;flex:1;min-width:0;"><div class="tx-emoji">${emoji}</div><div style="min-width:0;"><div style="font-size:13px;font-weight:700;">${s.title}</div><div style="font-size:11px;color:var(--muted);">${freqTxt} · ${tag}</div></div></div><div style="display:flex;align-items:center;gap:6px;">${liveAmt>0?`<div class="tabular" style="font-weight:800;font-size:13px;">${fmtS(liveAmt)}</div>`:""}${active ? `<button class="btn btn-green btn-sm">${isEv?"✔":s.isCardBill?"💸":"✅"}</button>` : ""}</div>`;
     row.onclick = e => { if (e.target.tagName !== "BUTTON") openSchedModal(s, state, ctx); };
-    if (active) row.querySelector("button").onclick = () => isEv ? completeEvent(s, ctx) : markPaid(s, ctx);
+    if (active) row.querySelector("button").onclick = () => isEv ? completeEvent(s, ctx) : (s.isCardBill ? payCardBill(s, state, ctx) : markPaid(s, ctx));
     listBox.appendChild(row);
   });
+}
+
+function payCardBill(s, state, ctx) {
+  const pm = getPayMethod(state, s.cardPayId);
+  if (pm && pm.id === s.cardPayId) openPayCardModal(pm, state, ctx, s);
 }
 
 function markPaid(s, ctx) {
@@ -111,9 +129,10 @@ export function openSchedModal(ex, state, ctx) {
   $("btn-del-sched").onclick = async () => { if (ex) { await ctx.deleteSched(ex.id); $("modal-sched").classList.add("hidden"); } };
   $("btn-save-sched").onclick = async () => {
     const title = $("sc-title").value.trim(), amount = Number($("sc-amount").value || 0);
-    if (!title || (kind === "pay" && amount <= 0)) return ctx.toast(kind === "pay" ? "Pon nombre y monto" : "Pon el nombre del evento");
+    if (!title || (kind === "pay" && !ex?.isCardBill && amount <= 0)) return ctx.toast(kind === "pay" ? "Pon nombre y monto" : "Pon el nombre del evento");
     $("modal-sched").classList.add("hidden");
-    await ctx.saveSched({ kind, title, amount, dueDate: scDate, catId: $("sc-cat").value, freq: $("sc-freq").value, totalCount: Number($("sc-count").value || 2), paidCount: ex ? (ex.paidCount || 0) : 0, active: true }, ex ? ex.id : null);
+    const extra = ex?.isCardBill ? { isCardBill: true, cardPayId: ex.cardPayId } : {};
+    await ctx.saveSched({ ...extra, kind, title, amount, dueDate: scDate, catId: $("sc-cat").value, freq: $("sc-freq").value, totalCount: Number($("sc-count").value || 2), paidCount: ex ? (ex.paidCount || 0) : 0, active: true }, ex ? ex.id : null);
   };
   $("modal-sched").classList.remove("hidden");
 }
