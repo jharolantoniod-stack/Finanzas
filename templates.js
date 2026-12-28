@@ -10,9 +10,12 @@ export function injectModals() {
     <div><label style="font-size:11px;color:var(--muted);">Tipo</label><select id="pm-kind"><option value="debit">Débito / Efect. / Billetera</option><option value="credit">Tarjeta de Crédito</option></select></div>
     <div><label style="font-size:11px;color:var(--muted);">Titular</label><select id="pm-owner"><option value="Ambos">Ambos</option><option value="Él">Él</option><option value="Ella">Ella</option></select></div>
   </div>
-  <div id="pm-credit-fields" class="hidden" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
-    <div><label style="font-size:11px;color:var(--muted);">Línea Total (S/)</label><input id="pm-limit" type="number" inputmode="decimal" step="0.01" placeholder="Ej. 5000" /></div>
-    <div><label style="font-size:11px;color:var(--muted);">Consumido actual (S/)</label><input id="pm-used" type="number" inputmode="decimal" step="0.01" placeholder="Ej. 1200" /></div>
+  <div id="pm-credit-fields" class="hidden" style="margin-bottom:8px;">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px;">
+      <div><label style="font-size:11px;color:var(--muted);">Línea Total (S/)</label><input id="pm-limit" type="number" inputmode="decimal" step="0.01" placeholder="Ej. 5000" /></div>
+      <div><label style="font-size:11px;color:var(--muted);">Consumido actual (S/)</label><input id="pm-used" type="number" inputmode="decimal" step="0.01" placeholder="Ej. 1200" /></div>
+    </div>
+    <div><label style="font-size:11px;color:var(--muted);">Último día de pago cada mes (1 al 31)</label><input id="pm-pay-day" type="number" inputmode="numeric" min="1" max="31" placeholder="Ej. 5 o 15 (crea aviso en Agenda)" /></div>
   </div>
   <div style="margin-bottom:12px;"><label style="font-size:11px;color:var(--muted);">Color</label><input id="pm-color" type="color" value="#38bdf8" style="height:40px;padding:4px;" /></div>
   <div style="display:flex;gap:8px;"><button id="btn-del-pm" class="btn btn-red hidden">🗑️</button><button id="btn-save-pm" class="btn btn-green" style="flex:1;">Guardar Método</button></div>
@@ -22,7 +25,8 @@ export function injectModals() {
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><div id="pc-title" style="font-size:15px;font-weight:800;">💸 Abonar Tarjeta</div><button class="btn btn-ghost btn-sm" id="btn-close-pc">✕</button></div>
   <p id="pc-info" style="font-size:12px;color:var(--muted);margin:0 0 10px;"></p>
   <input id="pc-amount" type="number" inputmode="decimal" step="0.01" placeholder="Monto abonado (S/)" style="font-size:20px;font-weight:800;text-align:center;margin-bottom:10px;" />
-  <button id="btn-save-pc" class="btn btn-green" style="width:100%;">Liberar Línea</button>
+  <label id="pc-adv-wrap" class="hidden" style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);margin-bottom:10px;cursor:pointer;"><input id="pc-adv-sched" type="checkbox" checked style="width:18px;height:18px;" /> Pasar aviso de pago al próximo mes</label>
+  <button id="btn-save-pc" class="btn btn-green" style="width:100%;">Registrar Abono y Liberar Línea</button>
 </div></div>
 
 <div id="modal-pick-pay" class="modal-backdrop hidden"><div class="modal-sheet">
@@ -41,7 +45,7 @@ export function injectModals() {
 <div id="modal-manual" class="modal-backdrop hidden"><div class="modal-sheet">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><div style="font-size:16px;font-weight:800;">📖 Manual Rápido</div><button class="btn btn-ghost btn-sm" id="btn-close-manual">✕</button></div>
   <details class="manual-item" open><summary>1. ⚡ Registrar (+) y Métodos de Pago</summary><p>Toca <strong>+</strong>, digita monto y descripción, elige categoría y método de pago (si no eliges, se guarda como <strong>Efectivo</strong>). Gestiona tus tarjetas de Débito/Crédito en <strong>Ajustes</strong>.</p></details>
-  <details class="manual-item"><summary>2. 💳 Tarjetas de Crédito y Donas</summary><p>Cada gasto con Crédito suma al consumido de esa tarjeta. En <strong>Porcentajes</strong> ves la suma de Débito vs Crédito y la dona independiente por cada tarjeta.</p></details>
+  <details class="manual-item"><summary>2. 💳 Tarjetas de Crédito y Cuenta Regresiva</summary><p>Pon el <strong>último día de pago</strong> al crear o editar tu tarjeta de crédito: verás cuántos días faltan y aparecerá automático en <strong>Agenda</strong> como <em>Abonar tarjeta</em> con alertas normales y aviso de Telegram 8 AM.</p></details>
   <details class="manual-item"><summary>3. 📈 Gráfico, Media Móvil y Stop Loss</summary><p>Toca un día para ver sus gastos con flechas ◀ ▶. Activa <strong>〰️ MA</strong> para ver la tendencia promedio en lila sobre capital y proyección.</p></details>
   <details class="manual-item"><summary>4. 📅 Agenda, Proyección y 💬 Notas</summary><p>Al pagar un recibo programado te pregunta con qué método pagaste. En <strong>💬 Notas</strong> puedes preguntar y confirmar con <strong>👍 OK</strong>.</p></details>
   <details class="manual-item"><summary>5. 📱 Celular y Laptop / PC</summary><p>Funciona en Android, iPhone y en PC/Laptop en 2 columnas desde el mismo link.</p></details>
