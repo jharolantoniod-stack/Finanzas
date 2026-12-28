@@ -21,7 +21,6 @@ html[data-theme="pastel"] {
   --text: #3b0764; --muted: #701a75; --green: #059669; --green-bright: #059669;
   --red: #e11d48; --blue: #9333ea; --cyan: #db2777; --amber: #d97706;
 }
-/* Temas automáticos de Alerta por Pagos Programados (100% legibles) */
 html[data-theme="alert-amber"] { --bg: #1a1303; --panel: #261c05; --panel-2: #362808; --border: #f59e0b; --cyan: #fbbf24; --muted: #d6c38d; }
 html[data-theme="alert-red"] { --bg: #1b0609; --panel: #2b0b10; --panel-2: #3b1118; --border: #f23645; --cyan: #fb7185; --muted: #e2a4ad; }
 html[data-theme="alert-amber-light"] {
@@ -117,6 +116,11 @@ input:focus, select:focus { border-color: var(--cyan); }
 .chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); }
 .chip.active { color: var(--text); border-color: currentColor; }
 
+.pay-pills { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.pay-pill { padding: 5px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); }
+.pay-pill.active { border-color: var(--cyan); background: rgba(56,189,248,0.16); color: var(--text); }
+.pay-card-box { padding: 9px 10px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--border); margin-bottom: 7px; }
+
 .day-group { margin-bottom: 12px; padding: 8px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--border); }
 .day-group.alt { background: var(--bg); border-color: rgba(168,85,247,0.32); }
 .day-header { display: flex; justify-content: space-between; align-items: center; padding: 4px 6px 7px; font-size: 12px; font-weight: 800; color: var(--cyan); border-bottom: 1px solid var(--border); margin-bottom: 7px; }
@@ -125,7 +129,6 @@ input:focus, select:focus { border-color: var(--cyan); }
 .tx-item:last-child { margin-bottom: 0; }
 .tx-emoji { width: 35px; height: 35px; border-radius: 9px; background: var(--panel-2); display: grid; place-items: center; font-size: 18px; flex-shrink: 0; }
 
-/* Fila Monto + Descripción y Sugerencias */
 .tx-top-row { display: grid; grid-template-columns: 126px 1fr; gap: 7px; align-items: center; }
 .desc-suggest { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; padding: 6px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; }
 .desc-sug-btn { background: var(--panel-2); border: 1px solid var(--border); border-radius: 999px; padding: 5px 10px; font-size: 12px; font-weight: 600; color: var(--cyan); }
