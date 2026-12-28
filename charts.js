@@ -67,7 +67,7 @@ export function computeMonthProjection(state, curBal) {
 
   const allEvents = [];
   if (state.includeSchedInProj !== false) {
-    (state.scheduled || []).filter(s => s.active !== false && Number(s.amount || 0) > 0 && s.dueDate).forEach(s => {
+    (state.scheduled || []).filter(s => s.active !== false && !s.isCardBill && Number(s.amount || 0) > 0 && s.dueDate).forEach(s => {
       const origDay = Number(s.dueDate.split("-")[2]), freq = s.freq || "monthly";
       const maxOcc = freq === "once" ? 1 : freq === "count" ? Math.max(1, Number(s.totalCount || 1) - Number(s.paidCount || 0)) : 24;
       let occDate = s.dueDate, count = 0;
@@ -176,21 +176,15 @@ function fitMainView(chart, tfMode, startMs, showProj, hourly, monthEndStr) {
 }
 
 function buildDailyMaMap(sorted, state, startMs, projPts, showProjActive, maDays) {
-  const N = Math.max(2, Number(maDays || 7));
-  const preStartMs = startMs - N * 86400000;
-  let bal = state.initialCapital;
-  const preDelta = {};
+  const N = Math.max(2, Number(maDays || 7)), preStartMs = startMs - N * 86400000;
+  let bal = state.initialCapital; const preDelta = {};
   sorted.forEach(m => {
     const d = m.type === "income" ? Number(m.amount) : -Number(m.amount);
     if (m.timestamp < preStartMs) bal += d;
     else if (m.timestamp <= Date.now()) { const dk = dayKey(m.timestamp); preDelta[dk] = (preDelta[dk] || 0) + d; }
   });
-  const combined = [];
-  const cur = new Date(preStartMs), endT = new Date().setHours(23, 59, 59, 999);
-  while (cur.getTime() <= endT) {
-    const dk = dayKey(cur.getTime()); bal += (preDelta[dk] || 0);
-    combined.push({ dk, val: bal }); cur.setDate(cur.getDate() + 1);
-  }
+  const combined = [], cur = new Date(preStartMs), endT = new Date().setHours(23, 59, 59, 999);
+  while (cur.getTime() <= endT) { const dk = dayKey(cur.getTime()); bal += (preDelta[dk] || 0); combined.push({ dk, val: bal }); cur.setDate(cur.getDate() + 1); }
   if (showProjActive && projPts.length > 1) projPts.slice(1).forEach(p => combined.push({ dk: p.time, val: p.value }));
 
   const maMap = {}, startDk = dayKey(startMs), dailyPts = [];
@@ -312,17 +306,12 @@ export function renderChartsTab(state) {
     $("proj-summary").classList.remove("hidden");
   } else { lastProjPts = []; projBounds = null; $("proj-summary").classList.add("hidden"); }
 
-  // Media Móvil Lila sutil (Real + Proyección)
   lastMaPts = [];
   if (state.maEnabled) {
     const { maMap, dailyPts } = buildDailyMaMap(sorted, state, start, projPts, showProjActive, state.maDays || 7);
     if (hourly) {
       const seen = new Set();
-      [...eqPts, ...(lastProjPts.slice(1))].forEach(p => {
-        if (seen.has(p.time)) return; seen.add(p.time);
-        const dk = dayKey(p.time * 1000);
-        if (maMap[dk] !== undefined) lastMaPts.push({ time: p.time, value: maMap[dk] });
-      });
+      [...eqPts, ...(lastProjPts.slice(1))].forEach(p => { if (seen.has(p.time)) return; seen.add(p.time); const dk = dayKey(p.time * 1000); if (maMap[dk] !== undefined) lastMaPts.push({ time: p.time, value: maMap[dk] }); });
     } else lastMaPts = dailyPts;
   }
 
