@@ -1,5 +1,6 @@
 import { fmtS } from './charts.js';
 import { openCalendar } from './calendar.js';
+import { openPickPayModal } from './payments.js';
 
 const $ = id => document.getElementById(id);
 const todayStr = () => { const d = new Date(), p = n => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; };
@@ -20,9 +21,7 @@ export function getPaymentAlertLevel(state) {
   const pays = (state.scheduled || []).filter(s => s.active !== false && s.kind !== "event" && s.dueDate);
   if (!pays.length) return null;
   const minDiff = Math.min(...pays.map(s => daysDiff(s.dueDate)));
-  if (minDiff <= 0) return "red";
-  if (minDiff <= 3) return "amber";
-  return null;
+  return minDiff <= 0 ? "red" : minDiff <= 3 ? "amber" : null;
 }
 
 export function getPendingMonthBills(state) {
@@ -34,35 +33,26 @@ export function openCalReminder(s) {
   const [y, m, d] = s.dueDate.split("-").map(Number), rem = new Date(y, m - 1, d - 3);
   const p = n => String(n).padStart(2, "0"), ds = `${rem.getFullYear()}${p(rem.getMonth()+1)}${p(rem.getDate())}`;
   const ico = s.kind === "event" ? "🎉" : "💳";
-  const url = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(`${ico} ${s.title}${Number(s.amount)>0?" ("+fmtS(s.amount)+")":""}`)}&dates=${ds}T090000/${ds}T093000&details=${encodeURIComponent("Fecha: " + s.dueDate + " — Finanzas de Pareja")}`;
-  window.open(url, "_blank");
+  window.open(`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(`${ico} ${s.title}${Number(s.amount)>0?" ("+fmtS(s.amount)+")":""}`)}&dates=${ds}T090000/${ds}T093000&details=${encodeURIComponent("Fecha: " + s.dueDate + " — Finanzas de Pareja")}`, "_blank");
 }
 
 export function renderScheduledUI(state, ctx) {
   const items = (state.scheduled || []).filter(s => s.active !== false).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
-  const alerts = items.filter(s => {
-    const diff = daysDiff(s.dueDate);
-    return s.kind === "event" ? (diff >= 0 && diff <= 3) : (diff <= 3);
-  });
-
-  const badge = $("nav-sched-badge");
-  const monthPending = items.filter(s => daysDiff(s.dueDate) <= 30 && (s.kind !== "event" || daysDiff(s.dueDate) >= 0)).length;
-  badge.textContent = String(monthPending);
-  badge.classList.toggle("hidden", monthPending === 0);
+  const alerts = items.filter(s => { const diff = daysDiff(s.dueDate); return s.kind === "event" ? (diff >= 0 && diff <= 3) : (diff <= 3); });
+  const badge = $("nav-sched-badge"), monthPending = items.filter(s => daysDiff(s.dueDate) <= 30 && (s.kind !== "event" || daysDiff(s.dueDate) >= 0)).length;
+  badge.textContent = String(monthPending); badge.classList.toggle("hidden", monthPending === 0);
 
   const banner = $("sched-alert-banner"); banner.innerHTML = "";
   alerts.forEach(s => {
     const diff = daysDiff(s.dueDate), div = document.createElement("div");
     if (s.kind === "event") {
       div.className = "alert-banner alert-event";
-      const txt = diff === 0 ? `🎉 <strong>¡ES HOY!:</strong>` : `🎉 <strong>En ${diff}d:</strong>`;
-      div.innerHTML = `<div>${txt} ${s.title}${Number(s.amount)>0?` (${fmtS(s.amount)})`:""}</div><button class="btn btn-green btn-sm">✔ Listo</button>`;
+      div.innerHTML = `<div>${diff===0?"🎉 <strong>¡ES HOY!:</strong>":"🎉 <strong>En "+diff+"d:</strong>"} ${s.title}${Number(s.amount)>0?` (${fmtS(s.amount)})`:""}</div><button class="btn btn-green btn-sm">✔ Listo</button>`;
       div.querySelector("button").onclick = () => completeEvent(s, ctx);
     } else {
       const isOver = diff < 0;
       div.className = `alert-banner ${isOver ? "alert-overdue" : "alert-warn"}`;
-      const msg = isOver ? `🚨 <strong>VENCIDO hace ${Math.abs(diff)}d:</strong>` : diff === 0 ? `⏰ <strong>PAGO HOY:</strong>` : `⏰ <strong>En ${diff}d:</strong>`;
-      div.innerHTML = `<div>${msg} ${s.title} <strong class="tabular">${fmtS(s.amount)}</strong></div><button class="btn btn-green btn-sm">✅ Pagado</button>`;
+      div.innerHTML = `<div>${isOver?"🚨 <strong>VENCIDO hace "+Math.abs(diff)+"d:</strong>":diff===0?"⏰ <strong>PAGO HOY:</strong>":"⏰ <strong>En "+diff+"d:</strong>"} ${s.title} <strong class="tabular">${fmtS(s.amount)}</strong></div><button class="btn btn-green btn-sm">✅ Pagado</button>`;
       div.querySelector("button").onclick = () => markPaid(s, ctx);
     }
     banner.appendChild(div);
@@ -71,7 +61,6 @@ export function renderScheduledUI(state, ctx) {
   const listBox = $("sched-list"); if (!listBox) return;
   const all = [...(state.scheduled || [])].sort((a, b) => (b.active !== false) - (a.active !== false) || a.dueDate.localeCompare(b.dueDate));
   listBox.innerHTML = all.length ? "" : `<div style="text-align:center;color:var(--muted);padding:18px;font-size:13px;">No hay pagos ni eventos aún</div>`;
-
   all.forEach(s => {
     const diff = daysDiff(s.dueDate), isEv = s.kind === "event", active = s.active !== false;
     const cat = state.categories.find(c => c.id === s.catId) || { emoji: isEv ? "🎉" : "💳" };
@@ -87,10 +76,12 @@ export function renderScheduledUI(state, ctx) {
   });
 }
 
-async function markPaid(s, ctx) {
-  await ctx.saveTx({ type: "expense", amount: Number(s.amount), catId: s.catId || "servicios", desc: `Pago: ${s.title}`, timestamp: Date.now(), userId: ctx.state.user.uid, userName: ctx.state.user.name, userColor: ctx.state.user.color || "#38bdf8" }, null, false);
-  const paid = (s.paidCount || 0) + 1, done = s.freq === "once" || (s.freq === "count" && paid >= Number(s.totalCount || 1));
-  await ctx.saveSched({ ...s, paidCount: paid, active: !done, dueDate: done ? s.dueDate : advanceDate(s.dueDate, s.freq) }, s.id);
+function markPaid(s, ctx) {
+  openPickPayModal(s.title, s.amount, ctx.state, async payId => {
+    await ctx.saveTx({ type: "expense", amount: Number(s.amount), catId: s.catId || "servicios", payId: payId || "efectivo", desc: `Pago: ${s.title}`, timestamp: Date.now(), userId: ctx.state.user.uid, userName: ctx.state.user.name, userColor: ctx.state.user.color || "#38bdf8" }, null, false);
+    const paid = (s.paidCount || 0) + 1, done = s.freq === "once" || (s.freq === "count" && paid >= Number(s.totalCount || 1));
+    await ctx.saveSched({ ...s, paidCount: paid, active: !done, dueDate: done ? s.dueDate : advanceDate(s.dueDate, s.freq) }, s.id);
+  });
 }
 
 async function completeEvent(s, ctx) {
@@ -101,12 +92,7 @@ async function completeEvent(s, ctx) {
 export function openSchedModal(ex, state, ctx) {
   let kind = ex ? (ex.kind || "pay") : "pay", scDate = ex ? ex.dueDate : todayStr();
   $("sc-cat").innerHTML = state.categories.filter(c => c.type === "expense").map(c => `<option value="${c.id}">${c.emoji} ${c.name}</option>`).join("");
-  const setKind = k => {
-    kind = k;
-    $("sc-kind-pay").classList.toggle("active", k === "pay"); $("sc-kind-event").classList.toggle("active", k === "event");
-    $("sc-cat-wrap").classList.toggle("hidden", k === "event");
-    $("sc-amount").placeholder = k === "event" ? "Monto opcional (S/)" : "Monto S/";
-  };
+  const setKind = k => { kind = k; $("sc-kind-pay").classList.toggle("active", k === "pay"); $("sc-kind-event").classList.toggle("active", k === "event"); $("sc-cat-wrap").classList.toggle("hidden", k === "event"); $("sc-amount").placeholder = k === "event" ? "Monto opcional (S/)" : "Monto S/"; };
   setKind(kind);
   $("sched-modal-title").textContent = ex ? "Editar Agenda" : "📅 Programar Pago o Evento";
   $("sc-title").value = ex ? ex.title : ""; $("sc-amount").value = ex ? (ex.amount || "") : "";
