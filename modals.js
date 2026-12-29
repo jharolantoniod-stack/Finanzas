@@ -8,6 +8,18 @@ const on = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
 let ctx, editingId = null, editingCatId = null, txType = "expense", selectedCatId = "comida", selectedPayId = "efectivo", txDateStr = "", slDir = -1;
 let simType = "expense", simDateStr = dayKey(Date.now()), isSavingTx = false, isSavingSim = false;
 
+const getStores = () => (ctx?.state?.fiadoStores && ctx.state.fiadoStores.length) ? ctx.state.fiadoStores : [{ id: "tienda", emoji: "🏪", name: "Tienda" }];
+
+function syncFiadoUI() {
+  const isExp = txType === "expense";
+  $("tx-fiado-row")?.classList.toggle("hidden", !isExp);
+  const chk = $("tx-fiado-chk");
+  if (!isExp && chk) chk.checked = false;
+  const isFiado = Boolean(isExp && chk?.checked);
+  $("tx-fiado-store")?.classList.toggle("hidden", !isFiado);
+  $("tx-pay-bar")?.classList.toggle("hidden", isFiado);
+}
+
 export function initModals(appCtx) {
   ctx = appCtx;
   on("type-expense", () => setTxType("expense"));
@@ -15,6 +27,7 @@ export function initModals(appCtx) {
   on("btn-open-add", () => openTxModal(null));
   on("btn-close-tx", () => $("modal-tx")?.classList.add("hidden"));
   on("btn-pick-date", () => openCalendar(txDateStr, ds => { txDateStr = ds; updateDateBtn(); }));
+  if ($("tx-fiado-chk")) $("tx-fiado-chk").onchange = syncFiadoUI;
   if ($("tx-desc")) {
     $("tx-desc").addEventListener("input", renderDescSuggestions);
     $("tx-desc").addEventListener("focus", renderDescSuggestions);
@@ -26,7 +39,14 @@ export function initModals(appCtx) {
     if (amount <= 0) return ctx.toast("Ingresa un monto mayor a 0");
     isSavingTx = true;
     const [y, m, d] = txDateStr.split("-").map(Number), [hh, mm] = ($("tx-time").value || "12:00").split(":").map(Number);
-    const payload = { type: txType, amount, catId: selectedCatId, payId: selectedPayId || "efectivo", desc: $("tx-desc").value.trim(), timestamp: new Date(y, m - 1, d, hh || 0, mm || 0).getTime(), userId: ctx.state.user.uid, userName: ctx.state.user.name, userColor: ctx.state.user.color || "#38bdf8" };
+    const isFiado = Boolean(txType === "expense" && $("tx-fiado-chk")?.checked);
+    const fiadoStoreId = isFiado ? ($("tx-fiado-store")?.value || getStores()[0].id) : null;
+    const payload = {
+      type: txType, amount, catId: selectedCatId, payId: isFiado ? "efectivo" : (selectedPayId || "efectivo"),
+      fiado: isFiado, fiadoStoreId,
+      desc: $("tx-desc").value.trim(), timestamp: new Date(y, m - 1, d, hh || 0, mm || 0).getTime(),
+      userId: ctx.state.user.uid, userName: ctx.state.user.name, userColor: ctx.state.user.color || "#38bdf8"
+    };
     const eid = editingId;
     $("modal-tx").classList.add("hidden");
     ctx.saveTx(payload, eid, false).finally(() => { isSavingTx = false; });
@@ -36,7 +56,14 @@ export function initModals(appCtx) {
     if (isSavingTx) return;
     const amount = Math.max(0, Number($("direct-amount").value || 0)); if (amount <= 0) return;
     isSavingTx = true;
-    const payload = { type: txType, amount, catId: selectedCatId, payId: selectedPayId || "efectivo", desc: $("tx-desc").value.trim(), timestamp: Date.now(), userId: ctx.state.user.uid, userName: ctx.state.user.name, userColor: ctx.state.user.color || "#38bdf8" };
+    const isFiado = Boolean(txType === "expense" && $("tx-fiado-chk")?.checked);
+    const fiadoStoreId = isFiado ? ($("tx-fiado-store")?.value || getStores()[0].id) : null;
+    const payload = {
+      type: txType, amount, catId: selectedCatId, payId: isFiado ? "efectivo" : (selectedPayId || "efectivo"),
+      fiado: isFiado, fiadoStoreId,
+      desc: $("tx-desc").value.trim(), timestamp: Date.now(),
+      userId: ctx.state.user.uid, userName: ctx.state.user.name, userColor: ctx.state.user.color || "#38bdf8"
+    };
     $("modal-tx").classList.add("hidden");
     ctx.saveTx(payload, null, true).finally(() => { isSavingTx = false; });
   });
@@ -189,8 +216,9 @@ export function openDayLedger(dk) {
   list.forEach(mov => {
     const c = ctx.state.categories.find(x => x.id === mov.catId) || { emoji: "📦", name: "Otros" };
     const pm = getPayMethod(ctx.state, mov.payId);
+    const payTxt = mov.fiado ? `<span style="color:var(--amber);font-weight:700;">🏪 Fiado</span>` : `${pm.emoji} ${pm.name}`;
     const r = document.createElement("div"); r.className = "tx-item";
-    r.innerHTML = `<div style="display:flex;align-items:center;gap:9px;flex:1;min-width:0;"><div class="tx-emoji">${c.emoji}</div><div style="min-width:0;"><div style="font-size:13px;font-weight:700;">${c.name}${mov.desc ? ` · <span style="font-weight:400;color:var(--muted);">${mov.desc}</span>` : ""}</div><div style="font-size:11px;color:var(--muted);">${fmtTime(mov.timestamp)} · ${pm.emoji} ${pm.name} · ${mov.userName || "Pareja"}</div></div></div><div class="tabular" style="font-weight:800;color:${mov.type === "income" ? "var(--green-bright)" : "var(--red)"};">${mov.type === "income" ? "+" : "-"}${fmtS(mov.amount)}</div>`;
+    r.innerHTML = `<div style="display:flex;align-items:center;gap:9px;flex:1;min-width:0;"><div class="tx-emoji">${c.emoji}</div><div style="min-width:0;"><div style="font-size:13px;font-weight:700;">${c.name}${mov.desc ? ` · <span style="font-weight:400;color:var(--muted);">${mov.desc}</span>` : ""}</div><div style="font-size:11px;color:var(--muted);">${fmtTime(mov.timestamp)} · ${payTxt} · ${mov.userName || "Pareja"}</div></div></div><div class="tabular" style="font-weight:800;color:${mov.type === "income" ? "var(--green-bright)" : "var(--red)"};">${mov.type === "income" ? "+" : "-"}${fmtS(mov.amount)}</div>`;
     r.onclick = () => { $("modal-cat-ledger").classList.add("hidden"); openTxModal(mov); }; w.appendChild(r);
   });
   const { curBal } = getMonthCloseAndBalance(ctx.state), { allEvents } = computeMonthProjection(ctx.state, curBal), dayEvs = allEvents.filter(e => e.date === dk);
@@ -247,15 +275,24 @@ function renderTxCats() {
     b.innerHTML = `<span>${c.emoji}</span><span>${c.name}</span>`; b.onclick = () => { selectedCatId = c.id; renderTxCats(); }; g.appendChild(b);
   });
 }
-function setTxType(t) { txType = t; $("type-expense").style.cssText = t === "expense" ? "background:var(--red);color:#fff;" : ""; $("type-income").style.cssText = t === "income" ? "background:var(--green);color:#fff;" : ""; renderTxCats(); renderDescSuggestions(); }
+function setTxType(t) { txType = t; $("type-expense").style.cssText = t === "expense" ? "background:var(--red);color:#fff;" : ""; $("type-income").style.cssText = t === "income" ? "background:var(--green);color:#fff;" : ""; renderTxCats(); renderDescSuggestions(); syncFiadoUI(); }
 
-export function openTxModal(ex = null) {
+export function openTxModal(ex = null, opts = null) {
   isSavingTx = false; editingId = ex ? ex.id : null; txType = ex ? ex.type : "expense";
   selectedCatId = ex ? ex.catId : "comida"; selectedPayId = ex ? (ex.payId || "efectivo") : "efectivo";
   const ts = ex ? ex.timestamp : Date.now(); txDateStr = dayKey(ts);
-  $("tx-modal-title").textContent = ex ? "Editar Registro" : "Anotar Movimiento";
+  $("tx-modal-title").textContent = ex ? "Editar Registro" : (opts?.fiado ? "🏪 Anotar Fiado" : "Anotar Movimiento");
   $("btn-delete-tx").classList.toggle("hidden", !ex); $("btn-repeat-tx").classList.toggle("hidden", !ex);
   $("tx-desc").value = ex ? (ex.desc || "") : ""; $("tx-time").value = fmtTime(ts); $("direct-amount").value = ex ? ex.amount : "";
+
+  const stores = getStores(), stSel = $("tx-fiado-store"), fChk = $("tx-fiado-chk");
+  if (stSel) {
+    stSel.innerHTML = stores.map(s => `<option value="${s.id}">${s.emoji} ${s.name}</option>`).join("");
+    const targetStore = ex ? ex.fiadoStoreId : opts?.fiadoStoreId;
+    stSel.value = stores.some(s => s.id === targetStore) ? targetStore : stores[0].id;
+  }
+  if (fChk) fChk.checked = Boolean(ex ? ex.fiado : opts?.fiado);
+
   $("desc-suggest")?.classList.add("hidden"); updateDateBtn(); renderQuickAmounts(); renderTxPayMethods(); setTxType(txType);
   $("modal-tx").style.zIndex = "101"; $("modal-tx").classList.remove("hidden");
   if (!ex) setTimeout(() => $("direct-amount").focus(), 100);
@@ -270,7 +307,8 @@ function buildExcel(movs) {
   return ["Fecha\tHora\tCategoría\tGrupo\tTipo\tMétodo\tDescripción\tMonto (S/)\tUsuario", ...[...movs].sort((a,b)=>a.timestamp-b.timestamp).map(m => {
     const c = ctx.state.categories.find(x => x.id === m.catId) || { emoji: "📦", name: "Otros", group: "secundario" };
     const pm = getPayMethod(ctx.state, m.payId);
-    return `${fmtDate(m.timestamp)}\t${fmtTime(m.timestamp)}\t${c.emoji} ${c.name}\t${MACRO_GROUPS[c.group]?.name||c.group}\t${m.type==="income"?"Ingreso":"Gasto"}\t${pm.emoji} ${pm.name}\t${(m.desc||"-").replace(/\t|\n/g," ")}\t${Number(m.amount).toFixed(2)}\t${m.userName||"Pareja"}`;
+    const pmTxt = m.fiado ? "🏪 Fiado" : `${pm.emoji} ${pm.name}`;
+    return `${fmtDate(m.timestamp)}\t${fmtTime(m.timestamp)}\t${c.emoji} ${c.name}\t${MACRO_GROUPS[c.group]?.name||c.group}\t${m.type==="income"?"Ingreso":"Gasto"}\t${pmTxt}\t${(m.desc||"-").replace(/\t|\n/g," ")}\t${Number(m.amount).toFixed(2)}\t${m.userName||"Pareja"}`;
   })].join("\n");
 }
 export function showExcel(txt, title = "📋 Texto") { $("excel-modal-title").textContent = title; $("excel-textarea").value = txt; $("modal-excel").style.zIndex = "102"; $("modal-excel").classList.remove("hidden"); }
@@ -281,8 +319,9 @@ export function openCategoryLedger(catId) {
   $("ledger-title").textContent = `${c.emoji} ${c.name}`; $("ledger-total").textContent = `Total: ${fmtS(list.reduce((s,m)=>s+Number(m.amount),0))}`;
   const w = $("ledger-list"); w.innerHTML = "";
   list.forEach(m => {
-    const pm = getPayMethod(ctx.state, m.payId), r = document.createElement("div"); r.className = "tx-item";
-    r.innerHTML = `<div><div style="font-size:13px;font-weight:700;">${m.desc||c.name}</div><div style="font-size:11px;color:var(--muted);">${fmtDate(m.timestamp)} ${fmtTime(m.timestamp)} · ${pm.emoji} ${pm.name} · ${m.userName||"Pareja"}</div></div><div class="tabular" style="font-weight:800;color:${m.type==="income"?"var(--green-bright)":"var(--red)"};">${m.type==="income"?"+":"-"}${fmtS(m.amount)}</div>`;
+    const pm = getPayMethod(ctx.state, m.payId), payTxt = m.fiado ? `<span style="color:var(--amber);font-weight:700;">🏪 Fiado</span>` : `${pm.emoji} ${pm.name}`;
+    const r = document.createElement("div"); r.className = "tx-item";
+    r.innerHTML = `<div><div style="font-size:13px;font-weight:700;">${m.desc||c.name}</div><div style="font-size:11px;color:var(--muted);">${fmtDate(m.timestamp)} ${fmtTime(m.timestamp)} · ${payTxt} · ${m.userName||"Pareja"}</div></div><div class="tabular" style="font-weight:800;color:${m.type==="income"?"var(--green-bright)":"var(--red)"};">${m.type==="income"?"+":"-"}${fmtS(m.amount)}</div>`;
     r.onclick = () => { $("modal-cat-ledger").classList.add("hidden"); openTxModal(m); }; w.appendChild(r);
   });
   on("btn-copy-cat-excel", () => showExcel(buildExcel(list), `📋 ${c.name} (Excel)`)); $("modal-cat-ledger").style.zIndex = "100"; $("modal-cat-ledger").classList.remove("hidden");
