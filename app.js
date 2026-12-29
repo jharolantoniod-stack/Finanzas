@@ -7,7 +7,8 @@ import { MACRO_GROUPS, fmtS, fmtTime, dayKey, prettyDayLabel, getPeriodRanges, g
 import { renderDonutTab, renderAnnualBars } from './donuts.js';
 import { renderScheduledUI, openSchedModal, getPaymentAlertLevel } from './sched.js';
 import { renderNotesUI, openNotesModal } from './notes.js';
-import { DEFAULT_PAY_METHODS, ensurePayMethods, getPayMethod, renderPaySettingsList, openPayModal, renderPayDonutSection } from './payments.js';
+import { DEFAULT_PAY_METHODS, ensurePayMethods, getPayMethod, renderPaySettingsList, openPayModal, openPickPayModal, renderPayDonutSection } from './payments.js';
+import { renderFiadosUI, openFiadoStoreModal } from './fiados.js';
 import { initModals, openTxModal, openCategoryLedger, openDayLedger, openCatModal, showExcel, renderSimModal, renderProjectionPanel } from './modals.js';
 import { openCalendar } from './calendar.js';
 import { sendTg, notifyTgOthers } from './tg.js';
@@ -57,6 +58,7 @@ const state = {
   initialCapital: 0, stopLossLimit: null, quickAmounts: [2.5, 10, 20, 50],
   tgToken: "", tgNotifyMovs: true, theme: { color: "dark", font: "sys", size: "1" },
   paymentMethods: DEFAULT_PAY_METHODS.map(x => ({ ...x })),
+  fiadoStores: [{ id: "tienda", emoji: "🏪", name: "Tienda" }],
   categories: [...DEFAULT_CATS], movements: [], scheduled: [], simulated: [], notes: []
 };
 
@@ -86,35 +88,53 @@ applyUserTheme(JSON.parse(localStorage.getItem("fv_theme_local") || "null") || s
 
 function showLogin() { $("login-screen").classList.remove("hidden"); $("app-shell").classList.add("hidden"); }
 function showApp() { $("login-screen").classList.add("hidden"); $("app-shell").classList.remove("hidden"); initCharts(openDayLedger, state.hourlyMode); renderAll(); }
-function saveDemo() { if (IS_DEMO) localStorage.setItem("fv_demo_data", JSON.stringify({ initialCapital: state.initialCapital, stopLossLimit: state.stopLossLimit, quickAmounts: state.quickAmounts, tgToken: state.tgToken, tgNotifyMovs: state.tgNotifyMovs, maEnabled: state.maEnabled, maDays: state.maDays, theme: state.theme, paymentMethods: state.paymentMethods, categories: state.categories, movements: state.movements, scheduled: state.scheduled, simulated: state.simulated, notes: state.notes, usersMap: state.usersMap })); }
+function saveDemo() { if (IS_DEMO) localStorage.setItem("fv_demo_data", JSON.stringify({ initialCapital: state.initialCapital, stopLossLimit: state.stopLossLimit, quickAmounts: state.quickAmounts, tgToken: state.tgToken, tgNotifyMovs: state.tgNotifyMovs, maEnabled: state.maEnabled, maDays: state.maDays, theme: state.theme, paymentMethods: state.paymentMethods, fiadoStores: state.fiadoStores, categories: state.categories, movements: state.movements, scheduled: state.scheduled, simulated: state.simulated, notes: state.notes, usersMap: state.usersMap })); }
 
 async function saveConfig() {
   if (IS_DEMO) { saveDemo(); return renderAll(); }
-  await setDoc(doc(db, "portfolios", PID, "meta", "config"), { initialCapital: state.initialCapital, stopLossLimit: state.stopLossLimit, quickAmounts: state.quickAmounts, tgToken: state.tgToken, tgNotifyMovs: state.tgNotifyMovs, maEnabled: state.maEnabled, maDays: state.maDays, paymentMethods: ensurePayMethods(state), categories: state.categories }, { merge: true });
+  await setDoc(doc(db, "portfolios", PID, "meta", "config"), { initialCapital: state.initialCapital, stopLossLimit: state.stopLossLimit, quickAmounts: state.quickAmounts, tgToken: state.tgToken, tgNotifyMovs: state.tgNotifyMovs, maEnabled: state.maEnabled, maDays: state.maDays, paymentMethods: ensurePayMethods(state), fiadoStores: state.fiadoStores, categories: state.categories }, { merge: true });
 }
 
 async function saveTx(payload, editingId, isRepeat = false) {
   const { curBal: balBefore } = getMonthCloseAndBalance(state);
   const c = state.categories.find(x => x.id === payload.catId) || { emoji: "📦", name: "Otros" };
   const pm = getPayMethod(state, payload.payId);
-  const cleanPayload = { ...payload, payId: pm.id };
+  const cleanPayload = { ...payload, payId: payload.fiado ? "efectivo" : pm.id };
+  const payLabel = cleanPayload.fiado ? "🏪 Fiado" : `${pm.emoji} ${pm.name}`;
   const sub = `${c.emoji} ${c.name} · ${cleanPayload.type === "income" ? "+" : "-"}${fmtS(cleanPayload.amount)}`;
-  if (isRepeat) showBigConfirm("🔁", "¡Repetido Hoy!", `${sub} · ${pm.emoji} ${pm.name}`, "var(--cyan)");
-  else if (editingId) showBigConfirm("✏️", "¡Editado!", `${sub} · ${pm.emoji} ${pm.name}`, "var(--cyan)");
-  else showBigConfirm("✅", "¡Guardado!", `${sub} · ${pm.emoji} ${pm.name}`, cleanPayload.type === "income" ? "var(--green-bright)" : "var(--green)");
+  if (isRepeat) showBigConfirm("🔁", "¡Repetido Hoy!", `${sub} · ${payLabel}`, "var(--cyan)");
+  else if (editingId) showBigConfirm("✏️", "¡Editado!", `${sub} · ${payLabel}`, "var(--cyan)");
+  else showBigConfirm(cleanPayload.fiado ? "🏪" : "✅", cleanPayload.fiado ? "¡Fiado Anotado!" : "¡Guardado!", `${sub} · ${payLabel}`, cleanPayload.fiado ? "var(--amber)" : (cleanPayload.type === "income" ? "var(--green-bright)" : "var(--green)"));
 
   try {
     if (IS_DEMO) { editingId ? Object.assign(state.movements.find(m => m.id === editingId), cleanPayload) : state.movements.push({ id: "m_" + Date.now(), ...cleanPayload }); saveDemo(); renderAll(); }
     else { editingId ? await updateDoc(doc(db, "portfolios", PID, "movements", editingId), cleanPayload) : await addDoc(collection(db, "portfolios", PID, "movements"), cleanPayload); }
   } catch (e) { toast("❌ Error al guardar: " + e.message); return; }
 
-  if (!editingId && state.tgNotifyMovs !== false) notifyTgOthers(state, `${cleanPayload.type === "income" ? "📈 Ingreso" : "📉 Gasto"} de ${state.user.name}:\n${sub}\n${pm.emoji} ${pm.name}${cleanPayload.desc ? ` · ${cleanPayload.desc}` : ""}`);
+  if (!editingId && state.tgNotifyMovs !== false) notifyTgOthers(state, `${cleanPayload.type === "income" ? "📈 Ingreso" : (cleanPayload.fiado ? "🏪 Fiado" : "📉 Gasto")} de ${state.user.name}:\n${sub}\n${payLabel}${cleanPayload.desc ? ` · ${cleanPayload.desc}` : ""}`);
   const h = state.stopLossLimit !== null && state.stopLossLimit !== undefined ? Number(state.stopLossLimit) : null;
   const balAfter = balBefore + (cleanPayload.type === "income" ? Number(cleanPayload.amount) : -Number(cleanPayload.amount));
   if (!editingId && cleanPayload.type === "expense" && h !== null && state.tgToken && balBefore > h && balAfter <= h) {
     const slMsg = `🚨 ¡ALERTA STOP LOSS!\nCon el gasto de ${state.user.name} (${sub}), su capital bajó a ${fmtS(balAfter)} y cruzó su límite (${fmtS(h)}).`;
     Object.values(state.usersMap || {}).forEach(u => { if (u.tgChatId) sendTg(state.tgToken, u.tgChatId, slMsg); });
   }
+}
+
+function payFiadoItems(ids, label, total) {
+  if (!ids || !ids.length) return;
+  openPickPayModal(`Fiado: ${label}`, total, state, async payId => {
+    const chosenPay = payId || "efectivo", pm = getPayMethod(state, chosenPay);
+    showBigConfirm("✅", "¡Fiado Pagado!", `${label} · ${fmtS(total)} (${pm.emoji} ${pm.name})`, "var(--green-bright)");
+    try {
+      if (IS_DEMO) {
+        ids.forEach(id => { const m = state.movements.find(x => x.id === id); if (m) { m.fiado = false; m.payId = chosenPay; m.fiadoPaidAt = Date.now(); } });
+        saveDemo(); renderAll();
+      } else {
+        await Promise.all(ids.map(id => updateDoc(doc(db, "portfolios", PID, "movements", id), { fiado: false, payId: chosenPay, fiadoPaidAt: Date.now() })));
+      }
+      if (state.tgNotifyMovs !== false) notifyTgOthers(state, `✅ Fiado pagado por ${state.user.name}:\n🏪 ${label} · ${fmtS(total)}\n${pm.emoji} ${pm.name}`);
+    } catch (e) { toast("❌ Error al pagar fiado: " + e.message); }
+  });
 }
 
 async function deleteTx(id) {
@@ -179,7 +199,13 @@ async function addMember({ name, userVal, pass, color }) {
   } catch (e) { toast("❌ " + e.message); }
 }
 
-const ctxObj = { state, saveTx, deleteTx, saveSched, deleteSched, addSim, deleteSim, realizeSim, clearSim, addNote, markNoteOk, deleteNote, saveConfig, addMember, toast, refreshCharts: () => renderChartsTab(state) };
+const ctxObj = {
+  state, saveTx, deleteTx, saveSched, deleteSched, addSim, deleteSim, realizeSim, clearSim,
+  addNote, markNoteOk, deleteNote, saveConfig, addMember, toast, refreshCharts: () => renderChartsTab(state),
+  openTxFiado: storeId => openTxModal(null, { fiado: true, fiadoStoreId: storeId }),
+  payFiadoItems,
+  editTx: m => openTxModal(m)
+};
 initModals(ctxObj);
 
 if (!IS_DEMO) {
@@ -223,8 +249,9 @@ async function startCloud(fbUser) {
       if (d.tgToken !== undefined) state.tgToken = d.tgToken; if (d.tgNotifyMovs !== undefined) state.tgNotifyMovs = d.tgNotifyMovs;
       if (d.maEnabled !== undefined) state.maEnabled = Boolean(d.maEnabled); if (d.maDays !== undefined) state.maDays = Number(d.maDays);
       if (Array.isArray(d.paymentMethods) && d.paymentMethods.length) state.paymentMethods = d.paymentMethods;
+      if (Array.isArray(d.fiadoStores) && d.fiadoStores.length) state.fiadoStores = d.fiadoStores;
       if (Array.isArray(d.categories) && d.categories.length) state.categories = d.categories;
-    } else setDoc(doc(db, "portfolios", PID, "meta", "config"), { initialCapital: state.initialCapital, stopLossLimit: state.stopLossLimit, quickAmounts: state.quickAmounts, paymentMethods: state.paymentMethods, categories: state.categories });
+    } else setDoc(doc(db, "portfolios", PID, "meta", "config"), { initialCapital: state.initialCapital, stopLossLimit: state.stopLossLimit, quickAmounts: state.quickAmounts, paymentMethods: state.paymentMethods, fiadoStores: state.fiadoStores, categories: state.categories });
     renderAll();
   });
   onSnapshot(collection(db, "portfolios", PID, "users"), s => { state.usersMap = {}; s.forEach(d => { state.usersMap[d.id] = d.data(); if (d.id === state.user.uid) { state.user = d.data(); if (state.user.theme) state.theme = state.user.theme; } }); renderAll(); });
@@ -247,6 +274,7 @@ function startDemo(name = "Esposo") {
       { id: "yape", emoji: "📱", name: "Yape", kind: "debit", owner: "Ambos", creditLimit: 0, initialUsed: 0, paidOff: 0, color: "#a855f7" },
       { id: "cmr", emoji: "💳", name: "CMR Crédito", kind: "credit", owner: "Él", creditLimit: 4000, initialUsed: 800, paidOff: 0, color: "#f59e0b" }
     ];
+    state.fiadoStores = [{ id: "tienda", emoji: "🏪", name: "Tienda" }];
     state.usersMap = { u1: { uid: "u1", name: "Él", color: "#38bdf8" }, u2: { uid: "u2", name: "Ella", color: "#ec4899" } };
     state.movements = [{ id: "m1", type: "expense", amount: 120, catId: "servicios", payId: "yape", desc: "Luz", timestamp: now - day, userId: "u1", userName: "Él", userColor: "#38bdf8" }, { id: "m2", type: "expense", amount: 85, catId: "compras", payId: "cmr", desc: "Zapatillas", timestamp: now - 7200000, userId: "u2", userName: "Ella", userColor: "#ec4899" }];
     state.scheduled = [{ id: "s1", kind: "pay", title: "Internet", amount: 89, dueDate: `${d2.getFullYear()}-${p(d2.getMonth()+1)}-${p(d2.getDate())}`, catId: "servicios", freq: "monthly", active: true }];
@@ -261,12 +289,20 @@ function renderAll() {
   applyUserTheme(state.theme); ensurePayMethods(state);
   renderScheduledUI(state, ctxObj); renderNotesUI(state, ctxObj); renderChartsTab(state);
   renderDonutTab(state, openCategoryLedger); renderPayDonutSection(state, openCategoryLedger); renderAnnualBars(state);
-  renderRecords(); renderSettings(); renderSimModal(); renderProjectionPanel($("rec-proj-summary"), $("rec-proj-list"));
+  renderRecords(); renderFiadosSection(); renderSettings(); renderSimModal(); renderProjectionPanel($("rec-proj-summary"), $("rec-proj-list"));
+}
+
+function renderFiadosSection() {
+  const pend = (state.movements || []).filter(m => m.fiado === true && m.type === "expense");
+  const tot = pend.reduce((s, m) => s + Number(m.amount || 0), 0);
+  if ($("fiados-badge")) { $("fiados-badge").textContent = String(pend.length); $("fiados-badge").classList.toggle("hidden", pend.length === 0); }
+  if ($("fiados-total-sub")) $("fiados-total-sub").innerHTML = `Total pendiente: <strong class="tabular" style="color:${tot > 0 ? "var(--amber)" : "var(--green-bright)"};">${fmtS(tot)}</strong>`;
+  renderFiadosUI(state, ctxObj);
 }
 
 function getFilteredRecords() {
   const { start, end } = getPeriodRanges(state.recTimeframe, state.recOffset), cv = $("filter-cat").value, uv = $("filter-user").value, q = ($("filter-search").value || "").toLowerCase();
-  return [...state.movements].filter(m => m.timestamp >= start && m.timestamp <= end).sort((a, b) => b.timestamp - a.timestamp).filter(m => (cv === "all" || m.catId === cv) && (uv === "all" || m.userName === uv) && (!q || `${m.desc||""} ${m.amount} ${m.userName||""} ${getPayMethod(state, m.payId).name}`.toLowerCase().includes(q)));
+  return [...state.movements].filter(m => m.timestamp >= start && m.timestamp <= end).sort((a, b) => b.timestamp - a.timestamp).filter(m => (cv === "all" || m.catId === cv) && (uv === "all" || m.userName === uv) && (!q || `${m.desc||""} ${m.amount} ${m.userName||""} ${m.fiado?"fiado":getPayMethod(state, m.payId).name}`.toLowerCase().includes(q)));
 }
 
 function renderRecords() {
@@ -291,7 +327,8 @@ function renderRecords() {
     g.innerHTML = `<div class="day-header"><span>📅 ${prettyDayLabel(dk)} (${dk.split("-").reverse().slice(0,2).join("/")})</span><span class="tabular" style="font-size:11px;">${dInc?`<span style="color:var(--green-bright);">+${fmtS(dInc)}</span> `:""}${dExp?`<span style="color:var(--red);">-${fmtS(dExp)}</span>`:""}</span></div>`;
     items.forEach(m => {
       const c = state.categories.find(x => x.id === m.catId) || { emoji: "📦", name: "Otros" }, pm = getPayMethod(state, m.payId), el = document.createElement("div"); el.className = "tx-item";
-      el.innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;"><div class="tx-emoji">${c.emoji}</div><div style="min-width:0;"><div style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.name}${m.desc?` <span style="font-weight:400;color:var(--muted);">· ${m.desc}</span>`:""}</div><div style="font-size:11px;color:var(--muted);margin-top:2px;">${fmtTime(m.timestamp)} · ${pm.emoji} ${pm.name} · <span style="color:${m.userColor||"var(--cyan)"};font-weight:600;">${m.userName||"Pareja"}</span></div></div></div><div style="text-align:right;flex-shrink:0;"><div class="tabular" style="font-size:14px;font-weight:800;color:${m.type==="income"?"var(--green-bright)":"var(--red)"};">${m.type==="income"?"+":"-"}${fmtS(m.amount)}</div><div style="font-size:10px;color:var(--muted);">Editar ✎</div></div>`;
+      const payTxt = m.fiado ? `<span style="color:var(--amber);font-weight:700;">🏪 Fiado</span>` : `${pm.emoji} ${pm.name}`;
+      el.innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;"><div class="tx-emoji">${c.emoji}</div><div style="min-width:0;"><div style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${c.name}${m.desc?` <span style="font-weight:400;color:var(--muted);">· ${m.desc}</span>`:""}</div><div style="font-size:11px;color:var(--muted);margin-top:2px;">${fmtTime(m.timestamp)} · ${payTxt} · <span style="color:${m.userColor||"var(--cyan)"};font-weight:600;">${m.userName||"Pareja"}</span></div></div></div><div style="text-align:right;flex-shrink:0;"><div class="tabular" style="font-size:14px;font-weight:800;color:${m.type==="income"?"var(--green-bright)":"var(--red)"};">${m.type==="income"?"+":"-"}${fmtS(m.amount)}</div><div style="font-size:10px;color:var(--muted);">Editar ✎</div></div>`;
       el.onclick = () => openTxModal(m); g.appendChild(el);
     });
     box.appendChild(g);
@@ -335,13 +372,14 @@ function buildSummaryText() {
 }
 
 const switchTab = t => { document.querySelectorAll(".nav-item").forEach(x => x.classList.toggle("active", x.dataset.tab === t)); ["charts","donuts","records","settings"].forEach(k => $(`tab-${k}`).classList.toggle("hidden", k !== t)); renderAll(); };
-const switchRecSub = sub => { ["daily","sched","proj"].forEach(k => { $(`rec-sub-${k}`).classList.toggle("active", k === sub); $(`${k}-view`).classList.toggle("hidden", k !== sub); }); if (sub === "proj") renderProjectionPanel($("rec-proj-summary"), $("rec-proj-list")); };
+const switchRecSub = sub => { ["daily","sched","fiados","proj"].forEach(k => { $(`rec-sub-${k}`)?.classList.toggle("active", k === sub); $(`${k}-view`)?.classList.toggle("hidden", k !== sub); }); if (sub === "proj") renderProjectionPanel($("rec-proj-summary"), $("rec-proj-list")); };
 
 document.querySelectorAll(".nav-item").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
 on("btn-top-sched", () => { switchTab("records"); switchRecSub("sched"); });
 on("btn-top-notes", () => openNotesModal(state, ctxObj));
-on("rec-sub-daily", () => switchRecSub("daily")); on("rec-sub-sched", () => switchRecSub("sched")); on("rec-sub-proj", () => switchRecSub("proj"));
+on("rec-sub-daily", () => switchRecSub("daily")); on("rec-sub-sched", () => switchRecSub("sched")); on("rec-sub-fiados", () => switchRecSub("fiados")); on("rec-sub-proj", () => switchRecSub("proj"));
 on("btn-new-sched", () => openSchedModal(null, state, ctxObj));
+on("btn-new-fstore", () => openFiadoStoreModal(null, state, ctxObj));
 on("btn-new-pay", () => openPayModal(null, state, ctxObj));
 on("btn-rec-open-sim", () => $("btn-open-sim")?.click()); on("btn-rec-clear-sim", () => clearSim());
 on("btn-yr-prev", () => { state.annualYear--; $("yr-bar-info").dataset.touched = ""; renderAnnualBars(state); });
