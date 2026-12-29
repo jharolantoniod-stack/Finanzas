@@ -92,7 +92,7 @@
   </main>
 
   <main id="tab-records" class="section hidden">
-    <div class="seg-bar" style="margin-bottom:8px;"><button class="seg-btn active" id="rec-sub-daily">📋 Movimientos</button><button class="seg-btn" id="rec-sub-sched">📅 Agenda</button><button class="seg-btn" id="rec-sub-proj">🔮 Proyección</button></div>
+    <div class="seg-bar" style="margin-bottom:8px;"><button class="seg-btn active" id="rec-sub-daily">📋 Movs.</button><button class="seg-btn" id="rec-sub-sched">📅 Agenda</button><button class="seg-btn" id="rec-sub-fiados">🏪 Fiados <span id="fiados-badge" class="badge-count hidden" style="background:var(--amber);color:#000;">0</span></button><button class="seg-btn" id="rec-sub-proj">🔮 Proy.</button></div>
     <div id="daily-view">
       <div class="seg-bar" style="margin-bottom:8px;"><button class="seg-btn" data-rtf="day">Por Día</button><button class="seg-btn" data-rtf="week">Por Semana</button><button class="seg-btn active" data-rtf="month">Mensual</button><button class="seg-btn" data-rtf="year">Anual</button></div>
       <div class="period-nav"><button id="btn-prev-r">◀</button><span id="lbl-period-r" style="font-size:13px;font-weight:700;cursor:pointer;">Este Mes</span><button id="btn-next-r">▶</button></div>
@@ -105,6 +105,7 @@
       </div>
     </div>
     <div id="sched-view" class="hidden"><div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><div style="font-size:14px;font-weight:800;">📅 Pagos y Eventos</div><button id="btn-new-sched" class="btn btn-primary btn-sm">+ Agregar</button></div><p style="font-size:11.5px;color:var(--muted);margin:0 0 10px;">Pagos: aviso ámbar/rojo (teñirán la app). Eventos: verde 🟢.</p><div id="sched-list"></div></div></div>
+    <div id="fiados-view" class="hidden"><div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px;flex-wrap:wrap;"><div><div style="font-size:14px;font-weight:800;">🏪 Cuaderno de Fiados</div><div id="fiados-total-sub" style="font-size:11.5px;color:var(--muted);margin-top:2px;">Total pendiente: S/ 0.00</div></div><button id="btn-new-fstore" class="btn btn-primary btn-sm">+ Tienda</button></div><p style="font-size:11.5px;color:var(--muted);margin:0 0 10px;">Ya cuentan en tus gastos. Al dar <strong>✅ Pagar</strong> eliges con qué pagaste y se saldan sin duplicar el gasto.</p><div id="fiados-list"></div></div></div>
     <div id="proj-view" class="hidden"><div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;gap:6px;"><div style="font-size:14px;font-weight:800;">🔮 Proyección Combinada</div><div style="display:flex;gap:5px;"><button id="btn-rec-clear-sim" class="btn btn-red btn-sm">🗑️ Limpiar</button><button id="btn-rec-open-sim" class="btn btn-primary btn-sm">+ Simular</button></div></div><div id="rec-proj-summary" style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:9px 11px;font-size:12px;margin-bottom:10px;"></div><div id="rec-proj-list"></div></div></div>
   </main>
 
@@ -131,6 +132,7 @@
   <div id="quick-amt-bar" class="quick-amt-bar"></div>
   <div id="tx-cat-grid" class="emoji-grid"></div>
   <div id="tx-pay-bar" class="pay-pills"></div>
+  <div id="tx-fiado-row" style="display:flex;align-items:center;gap:8px;margin-top:8px;padding:7px 9px;background:var(--panel-2);border:1px solid var(--border);border-radius:10px;"><label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--amber);cursor:pointer;white-space:nowrap;"><input id="tx-fiado-chk" type="checkbox" style="width:17px;height:17px;" /> 🏪 Anotar como Fiado</label><select id="tx-fiado-store" class="hidden" style="padding:6px 8px;font-size:12.5px;flex:1;min-width:0;"></select></div>
   <div style="display:grid;grid-template-columns:1fr 110px;gap:7px;margin-top:8px;"><button type="button" id="btn-pick-date" class="btn btn-ghost" style="justify-content:flex-start;font-size:13px;">📅 Hoy</button><input id="tx-time" type="time" style="font-size:13px;text-align:center;" /></div>
   <div style="display:flex;gap:7px;margin-top:10px;"><button id="btn-delete-tx" class="btn btn-red hidden" style="flex:1;">🗑️ Eliminar</button><button id="btn-repeat-tx" class="btn btn-ghost hidden" style="flex:2;">🔁 Repetir hoy</button></div>
 </div></div>
@@ -154,6 +156,6 @@
 <div id="big-confirm" class="big-confirm hidden"><div id="big-confirm-card" class="big-confirm-card"><div id="bc-icon" style="font-size:44px;margin-bottom:6px;">✅</div><div id="bc-title" style="font-size:18px;font-weight:800;">¡Guardado!</div><div id="bc-sub" class="tabular" style="font-size:14px;color:var(--cyan);margin-top:6px;"></div></div></div>
 
 <div id="modals-root"></div>
-<script type="module" src="./app.js?v=27"></script>
+<script type="module" src="./app.js?v=28"></script>
 </body>
 </html>
