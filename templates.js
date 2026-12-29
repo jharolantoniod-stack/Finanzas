@@ -34,6 +34,12 @@ export function injectModals() {
   <div id="pp-options" style="display:flex;flex-direction:column;gap:7px;"></div>
 </div></div>
 
+<div id="modal-fiado-store" class="modal-backdrop hidden" style="z-index:105;"><div class="modal-sheet">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><div id="fs-store-title" style="font-size:16px;font-weight:800;">🏪 Nueva Tienda</div><button class="btn btn-ghost btn-sm" id="btn-close-fstore">✕</button></div>
+  <div style="display:flex;gap:8px;margin-bottom:12px;"><input id="fst-emoji" type="text" placeholder="🏪" style="width:85px;text-align:center;font-size:20px;" maxlength="4" /><input id="fst-name" type="text" placeholder="Ej. Bodega, Panadería" maxlength="40" /></div>
+  <div style="display:flex;gap:8px;"><button id="btn-del-fstore" class="btn btn-red hidden">🗑️</button><button id="btn-save-fstore" class="btn btn-green" style="flex:1;">Guardar Tienda</button></div>
+</div></div>
+
 <div id="modal-ma" class="modal-backdrop hidden"><div class="modal-sheet">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px;"><div style="font-size:16px;font-weight:800;">〰️ Media Móvil (MA)</div><button class="btn btn-ghost btn-sm" id="btn-close-ma">✕</button></div>
   <p style="font-size:12px;color:var(--muted);margin:0 0 10px;">Línea lila sutil que suaviza tu Capital real y Proyección.</p>
@@ -46,9 +52,10 @@ export function injectModals() {
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><div style="font-size:16px;font-weight:800;">📖 Manual Rápido</div><button class="btn btn-ghost btn-sm" id="btn-close-manual">✕</button></div>
   <details class="manual-item" open><summary>1. ⚡ Registrar (+) y Métodos de Pago</summary><p>Toca <strong>+</strong>, digita monto y descripción, elige categoría y método de pago (si no eliges, se guarda como <strong>Efectivo</strong>). Gestiona tus tarjetas de Débito/Crédito en <strong>Ajustes</strong>.</p></details>
   <details class="manual-item"><summary>2. 💳 Tarjetas de Crédito y Cuenta Regresiva</summary><p>Pon el <strong>último día de pago</strong> al crear o editar tu tarjeta de crédito: verás cuántos días faltan y aparecerá automático en <strong>Agenda</strong> como <em>Abonar tarjeta</em> con alertas normales y aviso de Telegram 8 AM.</p></details>
-  <details class="manual-item"><summary>3. 📈 Gráfico, Media Móvil y Stop Loss</summary><p>Toca un día para ver sus gastos con flechas ◀ ▶. Activa <strong>〰️ MA</strong> para ver la tendencia promedio en lila sobre capital y proyección.</p></details>
-  <details class="manual-item"><summary>4. 📅 Agenda, Proyección y 💬 Notas</summary><p>Al pagar un recibo programado te pregunta con qué método pagaste. En <strong>💬 Notas</strong> puedes preguntar y confirmar con <strong>👍 OK</strong>.</p></details>
-  <details class="manual-item"><summary>5. 📱 Celular y Laptop / PC</summary><p>Funciona en Android, iPhone y en PC/Laptop en 2 columnas desde el mismo link.</p></details>
+  <details class="manual-item"><summary>3. 🏪 Cuaderno de Fiados</summary><p>Al anotar un gasto marca <strong>🏪 Anotar como Fiado</strong> y elige la tienda. Cuenta en tus gastos al instante, y en <strong>Registros → Fiados</strong> puedes saldar uno o toda la tienda eligiendo con qué pagaste.</p></details>
+  <details class="manual-item"><summary>4. 📈 Gráfico, Media Móvil y Stop Loss</summary><p>Toca un día para ver sus gastos con flechas ◀ ▶. Activa <strong>〰️ MA</strong> para ver la tendencia promedio en lila sobre capital y proyección.</p></details>
+  <details class="manual-item"><summary>5. 📅 Agenda, Proyección y 💬 Notas</summary><p>Al pagar un recibo programado te pregunta con qué método pagaste. En <strong>💬 Notas</strong> puedes preguntar y confirmar con <strong>👍 OK</strong>.</p></details>
+  <details class="manual-item"><summary>6. 📱 Celular y Laptop / PC</summary><p>Funciona en Android, iPhone y en PC/Laptop en 2 columnas desde el mismo link.</p></details>
 </div></div>
 
 <div id="modal-notes" class="modal-backdrop hidden"><div class="modal-sheet">
