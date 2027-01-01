@@ -13,6 +13,24 @@ export const prettyDayLabel = dk => {
   return new Date(y, m - 1, d).toLocaleDateString("es-PE", { weekday: "short", day: "numeric", month: "short" });
 };
 
+const CAP_COLORS = {
+  up:   { lineColor: "#10B981", topColor: "rgba(16, 185, 129, 0.24)", bottomColor: "rgba(16, 185, 129, 0.01)" },
+  down: { lineColor: "#F23645", topColor: "rgba(242, 54, 69, 0.22)",  bottomColor: "rgba(242, 54, 69, 0.01)" },
+  flat: { lineColor: "#8B5CF6", topColor: "rgba(139, 92, 246, 0.16)", bottomColor: "rgba(139, 92, 246, 0.01)" }
+};
+
+function colorizeCapitalPoints(pts) {
+  if (!pts.length) return pts;
+  let lastStyle = CAP_COLORS.flat;
+  return pts.map((p, i) => {
+    if (i < pts.length - 1) {
+      const diff = pts[i + 1].value - p.value;
+      lastStyle = diff > 0.005 ? CAP_COLORS.up : diff < -0.005 ? CAP_COLORS.down : CAP_COLORS.flat;
+    }
+    return { ...p, ...lastStyle };
+  });
+}
+
 export function getPeriodRanges(tf, offset = 0) {
   const now = new Date();
   let start, end, prevStart, prevEnd, label, prevLabel, title;
@@ -140,7 +158,7 @@ export function initCharts(onDayTap, hourly = false) {
     lastHourly = hourly;
     mainChart = LightweightCharts.createChart($("tv-main-chart"), baseOpts($("tv-main-chart").clientWidth, $("tv-main-chart").clientHeight || 310, false, dailyInfoMap, hourly));
     mainSeries = mainChart.addAreaSeries({
-      lineColor: "#089981", topColor: "rgba(8,153,129,0.38)", bottomColor: "rgba(8,153,129,0.02)", lineWidth: 2, title: "Capital", lastValueVisible: true,
+      lineColor: CAP_COLORS.up.lineColor, topColor: CAP_COLORS.up.topColor, bottomColor: CAP_COLORS.up.bottomColor, lineWidth: 3, title: "Capital", lastValueVisible: true,
       autoscaleInfoProvider: orig => {
         const r = orig();
         if (r) {
@@ -236,20 +254,21 @@ export function renderChartsTab(state) {
     let prevT = 0, maxIncT = 0, maxExpT = 0;
     eqPts = pts.map(p => {
       let t = Math.floor(p.ts / 1000); if (t <= prevT) t = prevT + 1; prevT = t;
-      if (maxIncMov && p.id === maxIncMov.id) maxIncT = t; if (maxExpMov && p.id === maxExpMov.id) maxExpT = t;
+      if (maxIncMov && p.id === maxIncMov.id) maxIncT = t; if (maxExpMov && p.id === maxIncMov.id) maxExpT = t;
       return { time: t, value: p.val };
     });
-    if (maxIncMov && maxIncT) lastMarkers.push({ time: maxIncT, position: "aboveBar", color: "#00e676", shape: "arrowUp", text: `+${fmtS(maxIncMov.amount)}` });
-    if (maxExpMov && maxExpT) lastMarkers.push({ time: maxExpT, position: "belowBar", color: "#f23645", shape: "arrowDown", text: `-${fmtS(maxExpMov.amount)}` });
+    if (maxIncMov && maxIncT) lastMarkers.push({ time: maxIncT, position: "aboveBar", color: "#10B981", shape: "arrowUp", text: `+${fmtS(maxIncMov.amount)}` });
+    if (maxExpMov && maxExpT) lastMarkers.push({ time: maxExpT, position: "belowBar", color: "#F23645", shape: "arrowDown", text: `-${fmtS(maxExpMov.amount)}` });
     lastMarkers.sort((a, b) => a.time - b.time);
   } else {
     let run = startBal; const curD = new Date(start), endToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59).getTime();
     while (curD.getTime() <= endToday) { const dk = dayKey(curD.getTime()); run += (dailyDelta[dk] || 0); eqPts.push({ time: dk, value: Number(run.toFixed(2)) }); curD.setDate(curD.getDate() + 1); }
     if (!eqPts.length) eqPts.push({ time: dayKey(Date.now()), value: Number(curBal.toFixed(2)) });
-    if (maxIncMov) lastMarkers.push({ time: dayKey(maxIncMov.timestamp), position: "aboveBar", color: "#00e676", shape: "arrowUp", text: `+${fmtS(maxIncMov.amount)}` });
-    if (maxExpMov) lastMarkers.push({ time: dayKey(maxExpMov.timestamp), position: "belowBar", color: "#f23645", shape: "arrowDown", text: `-${fmtS(maxExpMov.amount)}` });
+    if (maxIncMov) lastMarkers.push({ time: dayKey(maxIncMov.timestamp), position: "aboveBar", color: "#10B981", shape: "arrowUp", text: `+${fmtS(maxIncMov.amount)}` });
+    if (maxExpMov) lastMarkers.push({ time: dayKey(maxExpMov.timestamp), position: "belowBar", color: "#F23645", shape: "arrowDown", text: `-${fmtS(maxExpMov.amount)}` });
     lastMarkers.sort((a, b) => a.time.localeCompare(b.time));
   }
+  eqPts = colorizeCapitalPoints(eqPts);
   lastEqPts = eqPts;
 
   const net = pInc - pExp, capDiff = curBal - startBal, capPct = Math.abs(startBal) > 0 ? (capDiff / Math.abs(startBal)) * 100 : 0;
@@ -291,13 +310,13 @@ export function renderChartsTab(state) {
         if (idx === 0) return { time: pt, value: p.value };
         const [y, m, d] = p.time.split("-").map(Number), t = Math.max(Math.floor(new Date(y, m - 1, d, 12, 0).getTime() / 1000), pt + 1); pt = t;
         const dd = pDelta[p.time];
-        if (dd) lastProjMarkers.push({ time: t, position: dd >= 0 ? "aboveBar" : "belowBar", color: dd >= 0 ? "#00e676" : "#f59e0b", shape: dd >= 0 ? "arrowUp" : "arrowDown", text: `${dd>=0?"+":"-"}${fmtS(Math.abs(dd))}` });
+        if (dd) lastProjMarkers.push({ time: t, position: dd >= 0 ? "aboveBar" : "belowBar", color: dd >= 0 ? "#10B981" : "#f59e0b", shape: dd >= 0 ? "arrowUp" : "arrowDown", text: `${dd>=0?"+":"-"}${fmtS(Math.abs(dd))}` });
         return { time: t, value: p.value };
       });
     } else {
       lastProjPts = projPts;
       Object.entries(pDelta).sort((a, b) => a[0].localeCompare(b[0])).forEach(([dk, dd]) => {
-        if (dd) lastProjMarkers.push({ time: dk, position: dd >= 0 ? "aboveBar" : "belowBar", color: dd >= 0 ? "#00e676" : "#f59e0b", shape: dd >= 0 ? "arrowUp" : "arrowDown", text: `${dd>=0?"+":"-"}${fmtS(Math.abs(dd))}` });
+        if (dd) lastProjMarkers.push({ time: dk, position: dd >= 0 ? "aboveBar" : "belowBar", color: dd >= 0 ? "#10B981" : "#f59e0b", shape: dd >= 0 ? "arrowUp" : "arrowDown", text: `${dd>=0?"+":"-"}${fmtS(Math.abs(dd))}` });
       });
     }
     const pVals = lastProjPts.map(p => p.value); projBounds = { min: Math.min(...pVals), max: Math.max(...pVals) };
@@ -316,7 +335,8 @@ export function renderChartsTab(state) {
   }
 
   if (mainSeries) {
-    mainSeries.applyOptions({ lineColor: curBal >= startBal ? "#089981" : "#f23645", topColor: curBal >= startBal ? "rgba(8,153,129,0.35)" : "rgba(242,54,69,0.35)" });
+    const lastSt = eqPts.length ? eqPts[eqPts.length - 1] : CAP_COLORS.flat;
+    mainSeries.applyOptions({ lineColor: lastSt.lineColor, topColor: lastSt.topColor, bottomColor: lastSt.bottomColor });
     if (slLine) { mainSeries.removePriceLine(slLine); slLine = null; }
     if (currentHorizon !== null) slLine = mainSeries.createPriceLine({ price: currentHorizon, color: "#f23645", lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: `LÍMITE ${fmtS(currentHorizon)}` });
     mainSeries.setData(eqPts); mainSeries.setMarkers(lastMarkers);
@@ -366,8 +386,9 @@ export function openFullscreenChart(mode, state) {
     fsChart = LightweightCharts.createChart(box, baseOpts(box.clientWidth, box.clientHeight || 400, true, dailyInfoMap, hourly));
     let mainS = null, projS = null;
     if (mode === "main") {
+      const lastSt = lastEqPts.length ? lastEqPts[lastEqPts.length - 1] : CAP_COLORS.flat;
       mainS = fsChart.addAreaSeries({
-        lineColor: "#089981", topColor: "rgba(8,153,129,0.35)", bottomColor: "rgba(8,153,129,0.02)", lineWidth: 2, title: "Capital", lastValueVisible: true,
+        lineColor: lastSt.lineColor, topColor: lastSt.topColor, bottomColor: lastSt.bottomColor, lineWidth: 3, title: "Capital", lastValueVisible: true,
         autoscaleInfoProvider: orig => { const r = orig(); if (r) { if (currentHorizon !== null) { r.priceRange.minValue = Math.min(r.priceRange.minValue, currentHorizon - 50); r.priceRange.maxValue = Math.max(r.priceRange.maxValue, currentHorizon + 50); } if (projBounds) { r.priceRange.minValue = Math.min(r.priceRange.minValue, projBounds.min - 40); r.priceRange.maxValue = Math.max(r.priceRange.maxValue, projBounds.max + 40); } } return r; }
       });
       if (currentHorizon !== null) mainS.createPriceLine({ price: currentHorizon, color: "#f23645", lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: "LÍMITE" });
