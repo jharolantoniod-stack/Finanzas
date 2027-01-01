@@ -487,19 +487,33 @@ export function renderChartsTab(state) {
     if (!days.length) days.push(dayKey(Date.now()));
     lastTrendMonthTimes = days.filter(d => d.endsWith("-01"));
 
+    const monthBuckets = [];
+    days.forEach(d => {
+      const ym = d.slice(0, 7);
+      let b = monthBuckets[monthBuckets.length - 1];
+      if (!b || b.ym !== ym) { b = { ym, days: [] }; monthBuckets.push(b); }
+      b.days.push(d);
+    });
+    const currentYm = dayKey(Date.now()).slice(0, 7);
+
     let firstTrendSeries = null;
     items.filter(i => state.activeTrendFilters.has(i.id)).forEach(item => {
-      const s = trendChart.addLineSeries({ color: item.color, lineWidth: 2, title: item.name, lastValueVisible: true, priceLineVisible: false });
-      if (!firstTrendSeries) firstTrendSeries = s;
-      let runT = 0, curYm = ""; const dt = {};
+      const dt = {};
       allExpMovs.forEach(m => { const c = state.categories.find(x => x.id === m.catId); if (state.trendMode === "groups" ? (c && c.group === item.id) : (m.catId === item.id)) dt[dayKey(m.timestamp)] = (dt[dayKey(m.timestamp)] || 0) + Number(m.amount); });
-      const pts = days.map(d => {
-        const ym = d.slice(0, 7);
-        if (ym !== curYm) { curYm = ym; runT = 0; }
-        runT += (dt[d] || 0);
-        return { time: d, value: Number(runT.toFixed(2)) };
+      monthBuckets.forEach(b => {
+        let runT = 0;
+        const pts = b.days.map(d => { runT += (dt[d] || 0); return { time: d, value: Number(runT.toFixed(2)) }; });
+        const isCurrentMonth = b.ym === currentYm;
+        const closeVal = pts.length ? pts[pts.length - 1].value : 0;
+        const closeTime = pts.length ? pts[pts.length - 1].time : null;
+        const s = trendChart.addLineSeries({ color: item.color, lineWidth: 2, title: isCurrentMonth ? item.name : "", lastValueVisible: isCurrentMonth, priceLineVisible: false });
+        if (!firstTrendSeries) firstTrendSeries = s;
+        s.setData(pts);
+        if (!isCurrentMonth && closeTime && closeVal > 0) {
+          s.setMarkers([{ time: closeTime, position: "aboveBar", color: item.color, shape: "circle", text: fmtS(closeVal) }]);
+        }
+        lastTrendSeries.push({ name: isCurrentMonth ? item.name : "", color: item.color, data: pts, isCurrentMonth, closeTime, closeVal });
       });
-      s.setData(pts); lastTrendSeries.push({ name: item.name, color: item.color, data: pts });
     });
     if (firstTrendSeries) {
       trendMonthPrim = new MonthBreaksPrimitive(trendChart);
@@ -544,10 +558,13 @@ export function openFullscreenChart(mode, state) {
       fitMainView(fsChart, state.chartTf, startMs, lastProjPts.length > 0, hourly, lastMonthEndStr, lastEarliestStr, lastProjEndStr);
     } else {
       let firstFsTrend = null;
-      lastTrendSeries.forEach(item => {
-        const s = fsChart.addLineSeries({ color: item.color, lineWidth: 2, title: item.name, lastValueVisible: true });
+      lastTrendSeries.forEach(seg => {
+        const s = fsChart.addLineSeries({ color: seg.color, lineWidth: 2, title: seg.name, lastValueVisible: seg.isCurrentMonth, priceLineVisible: false });
         if (!firstFsTrend) firstFsTrend = s;
-        s.setData(item.data);
+        s.setData(seg.data);
+        if (!seg.isCurrentMonth && seg.closeTime && seg.closeVal > 0) {
+          s.setMarkers([{ time: seg.closeTime, position: "aboveBar", color: seg.color, shape: "circle", text: fmtS(seg.closeVal) }]);
+        }
       });
       if (firstFsTrend) {
         const fsTrendPrim = new MonthBreaksPrimitive(fsChart);
