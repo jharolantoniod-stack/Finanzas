@@ -31,6 +31,57 @@ function colorizeCapitalPoints(pts) {
   });
 }
 
+class MonthBreaksPrimitive {
+  constructor(chart) {
+    this._chart = chart;
+    this._times = [];
+    this._reqUpdate = null;
+    this._paneViews = [{
+      zOrder: () => "bottom",
+      update: () => {},
+      renderer: () => ({
+        draw: target => {
+          if (!this._times.length) return;
+          target.useBitmapCoordinateSpace(scope => {
+            const ctx = scope.context;
+            const ts = this._chart.timeScale();
+            const h = scope.bitmapSize.height;
+            const pr = scope.horizontalPixelRatio;
+            ctx.save();
+            ctx.strokeStyle = "rgba(245, 158, 11, 0.6)";
+            ctx.lineWidth = Math.max(1, Math.round(1.5 * pr));
+            ctx.setLineDash([4 * pr, 4 * pr]);
+            for (const t of this._times) {
+              const x = ts.timeToCoordinate(t);
+              if (x === null) continue;
+              const xp = Math.round(x * pr);
+              ctx.beginPath();
+              ctx.moveTo(xp, 0);
+              ctx.lineTo(xp, h);
+              ctx.stroke();
+            }
+            ctx.restore();
+          });
+        }
+      })
+    }];
+  }
+  attached(param) { this._reqUpdate = param.requestUpdate; }
+  detached() { this._reqUpdate = null; }
+  setTimes(times) { this._times = times || []; this._reqUpdate?.(); }
+  paneViews() { return this._paneViews; }
+}
+
+function getMonthBoundaryTimes(pts, hourly) {
+  const seen = new Set(), out = [];
+  pts.forEach(p => {
+    const dk = hourly ? dayKey(p.time * 1000) : String(p.time);
+    const ym = dk.slice(0, 7);
+    if (!seen.has(ym)) { seen.add(ym); out.push(p.time); }
+  });
+  return out;
+}
+
 export function getPeriodRanges(tf, offset = 0) {
   const now = new Date();
   let start, end, prevStart, prevEnd, label, prevLabel, title;
@@ -142,8 +193,9 @@ export function renderStopLoss3Cards(el, state, curBal, horizon, mStartBal) {
 
 const $ = id => document.getElementById(id);
 const dailyInfoMap = {};
-let mainChart, mainSeries, projSeries, maSeries, trendChart, fsChart, mainPL = [], slLine = null, onDayTapCb = null, lastHourly = false;
-let lastEqPts = [], lastProjPts = [], lastMaPts = [], lastMarkers = [], lastProjMarkers = [], lastTrendSeries = [], currentHorizon = null, projBounds = null, lastMonthEndStr = "";
+let mainChart, mainSeries, projSeries, maSeries, mainMonthPrim, trendChart, trendMonthPrim, fsChart, mainPL = [], slLine = null, onDayTapCb = null, lastHourly = false;
+let lastEqPts = [], lastProjPts = [], lastMaPts = [], lastMarkers = [], lastProjMarkers = [], lastTrendSeries = [], currentHorizon = null, projBounds = null;
+let lastMonthEndStr = "", lastProjEndStr = "", lastEarliestStr = "", lastStartMs = 0, lastMonthTimes = [], lastTrendMonthTimes = [];
 
 export function applyThemeToCharts() {
   const c = getThemeChartColors();
@@ -168,6 +220,8 @@ export function initCharts(onDayTap, hourly = false) {
         return r;
       }
     });
+    mainMonthPrim = new MonthBreaksPrimitive(mainChart);
+    mainSeries.attachPrimitive(mainMonthPrim);
     projSeries = mainChart.addLineSeries({ color: "#f59e0b", lineWidth: 2, lineStyle: 2, title: "Proyección", lastValueVisible: true, priceLineVisible: false });
     maSeries = mainChart.addLineSeries({ color: "rgba(168, 85, 247, 0.72)", lineWidth: 1.5, title: "MA", lastValueVisible: true, priceLineVisible: false });
     mainChart.subscribeCrosshairMove(p => {
@@ -188,13 +242,44 @@ export function initCharts(onDayTap, hourly = false) {
   }
 }
 
-function fitMainView(chart, tfMode, startMs, showProj, hourly, monthEndStr) {
-  if (!hourly && tfMode === "month") { try { chart.timeScale().setVisibleRange({ from: dayKey(startMs), to: showProj ? monthEndStr : dayKey(Date.now()) }); return; } catch {} }
+function setSafeDailyRange(chart, fromStr, toStr, earliestStr) {
+  let f = fromStr;
+  if (f >= toStr) {
+    const [y, m, d] = toStr.split("-").map(Number);
+    const back = dayKey(new Date(y, m - 1, d - 5, 12, 0).getTime());
+    f = earliestStr && back < earliestStr ? earliestStr : back;
+  }
+  if (f < toStr) {
+    try { chart.timeScale().setVisibleRange({ from: f, to: toStr }); return; } catch {}
+  }
+  chart.timeScale().fitContent();
+}
+
+function fitMainView(chart, tfMode, startMs, showProj, hourly, monthEndStr, earliestStr, projEndStr) {
+  const todayStr = dayKey(Date.now());
+  if (!hourly) {
+    if (tfMode === "days") return setSafeDailyRange(chart, dayKey(Date.now() - 6 * 86400000), showProj ? dayKey(Date.now() + 3 * 86400000) : todayStr, earliestStr);
+    if (tfMode === "auto" || tfMode === "month") return setSafeDailyRange(chart, dayKey(startMs), showProj ? monthEndStr : todayStr, earliestStr);
+    if (tfMode === "week") return setSafeDailyRange(chart, dayKey(startMs), showProj ? dayKey(Math.max(Date.now(), startMs + 6 * 86400000)) : todayStr, earliestStr);
+    if (tfMode === "quarter" || tfMode === "year") return setSafeDailyRange(chart, dayKey(startMs), showProj ? (projEndStr || monthEndStr) : todayStr, earliestStr);
+  } else {
+    try {
+      const nowSec = Math.floor(Date.now() / 1000);
+      if (tfMode === "days") { chart.timeScale().setVisibleRange({ from: nowSec - 2 * 86400, to: nowSec + (showProj ? 2 * 86400 : 3600) }); return; }
+      const fromSec = Math.min(Math.floor(startMs / 1000), nowSec - 3 * 86400);
+      let toSec = nowSec + 3600;
+      if (showProj) {
+        const [ey, em, ed] = (tfMode === "quarter" || tfMode === "year" ? (projEndStr || monthEndStr) : monthEndStr).split("-").map(Number);
+        toSec = Math.max(toSec, Math.floor(new Date(ey, em - 1, ed, 12, 0).getTime() / 1000));
+      }
+      chart.timeScale().setVisibleRange({ from: fromSec, to: toSec }); return;
+    } catch {}
+  }
   applyChartRange(chart, tfMode, startMs, showProj, hourly);
 }
 
-function buildDailyMaMap(sorted, state, startMs, projPts, showProjActive, maDays) {
-  const N = Math.max(2, Number(maDays || 7)), preStartMs = startMs - N * 86400000;
+function buildDailyMaMap(sorted, state, historyStartMs, projPts, showProjActive, maDays) {
+  const N = Math.max(2, Number(maDays || 7)), preStartMs = historyStartMs - N * 86400000;
   let bal = state.initialCapital; const preDelta = {};
   sorted.forEach(m => {
     const d = m.type === "income" ? Number(m.amount) : -Number(m.amount);
@@ -205,7 +290,7 @@ function buildDailyMaMap(sorted, state, startMs, projPts, showProjActive, maDays
   while (cur.getTime() <= endT) { const dk = dayKey(cur.getTime()); bal += (preDelta[dk] || 0); combined.push({ dk, val: bal }); cur.setDate(cur.getDate() + 1); }
   if (showProjActive && projPts.length > 1) projPts.slice(1).forEach(p => combined.push({ dk: p.time, val: p.value }));
 
-  const maMap = {}, startDk = dayKey(startMs), dailyPts = [];
+  const maMap = {}, startDk = dayKey(historyStartMs), dailyPts = [];
   for (let i = 0; i < combined.length; i++) {
     const from = Math.max(0, i - N + 1); let sum = 0;
     for (let j = from; j <= i; j++) sum += combined[j].val;
@@ -221,51 +306,84 @@ export function renderChartsTab(state) {
   $("btn-toggle-hourly")?.classList.toggle("active", hourly);
   const maBtn = $("btn-toggle-ma");
   if (maBtn) { maBtn.classList.toggle("active", Boolean(state.maEnabled)); maBtn.textContent = state.maEnabled ? `〰️ MA ${state.maDays||7}d` : "〰️ MA"; }
-  if (mainChart && lastHourly !== hourly) { mainChart.remove(); mainChart = null; mainSeries = null; projSeries = null; maSeries = null; slLine = null; mainPL = []; }
+  if (mainChart && lastHourly !== hourly) { mainChart.remove(); mainChart = null; mainSeries = null; projSeries = null; maSeries = null; mainMonthPrim = null; slLine = null; mainPL = []; }
   initCharts(null, hourly);
   if (mainChart && $("tv-main-chart").clientWidth) mainChart.applyOptions({ width: $("tv-main-chart").clientWidth, height: $("tv-main-chart").clientHeight || 310 });
 
   const tf = state.chartTf === "auto" || state.chartTf === "days" ? "month" : state.chartTf;
   const { start, prevStart, prevEnd, label, prevLabel } = getPeriodRanges(tf, 0);
+  lastStartMs = start;
   const sorted = [...state.movements].sort((a, b) => a.timestamp - b.timestamp);
   const now = new Date(), mStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0).getTime();
 
-  let startBal = state.initialCapital, curBal = state.initialCapital, mStartBal = state.initialCapital, pInc = 0, pExp = 0, prevExp = 0;
-  const periodExpMovs = [], periodIncMovs = [], dailyDelta = {}, rawMovPts = [];
-  let maxExpMov = null, maxIncMov = null;
+  const firstMovTs = sorted.length ? sorted[0].timestamp : start;
+  const earliestRef = new Date(Math.min(firstMovTs, start));
+  const historyStart = new Date(earliestRef.getFullYear(), earliestRef.getMonth(), 1, 0, 0, 0).getTime();
+  lastEarliestStr = dayKey(historyStart);
+
+  let histStartBal = state.initialCapital, startBal = state.initialCapital, curBal = state.initialCapital, mStartBal = state.initialCapital, pInc = 0, pExp = 0, prevExp = 0;
+  const periodExpMovs = [], periodIncMovs = [], allExpMovs = [], dailyDeltaAll = {}, rawMovPts = [];
+  const maxExpByM = {}, maxIncByM = {};
   for (const k in dailyInfoMap) delete dailyInfoMap[k];
 
   sorted.forEach(m => {
     const amt = Number(m.amount), delta = m.type === "income" ? amt : -amt;
-    curBal += delta; if (m.timestamp < start) startBal += delta; if (m.timestamp < mStart) mStartBal += delta;
-    if (m.timestamp >= start) {
-      const dk = dayKey(m.timestamp); dailyDelta[dk] = (dailyDelta[dk] || 0) + delta;
+    curBal += delta;
+    if (m.timestamp < historyStart) histStartBal += delta;
+    if (m.timestamp < start) startBal += delta;
+    if (m.timestamp < mStart) mStartBal += delta;
+    if (m.timestamp >= historyStart) {
+      const dk = dayKey(m.timestamp), ym = dk.slice(0, 7);
+      dailyDeltaAll[dk] = (dailyDeltaAll[dk] || 0) + delta;
       if (!dailyInfoMap[dk]) dailyInfoMap[dk] = { inc: 0, exp: 0, count: 0, projLabels: [] };
       dailyInfoMap[dk].count++;
-      if (m.type === "income") { pInc += amt; dailyInfoMap[dk].inc += amt; periodIncMovs.push(m); if (!maxIncMov || amt > Number(maxIncMov.amount)) maxIncMov = m; }
-      else { pExp += amt; dailyInfoMap[dk].exp += amt; periodExpMovs.push(m); if (!maxExpMov || amt > Number(maxExpMov.amount)) maxExpMov = m; }
+      if (m.type === "income") {
+        dailyInfoMap[dk].inc += amt;
+        if (!maxIncByM[ym] || amt > Number(maxIncByM[ym].amount)) maxIncByM[ym] = m;
+      } else {
+        dailyInfoMap[dk].exp += amt;
+        allExpMovs.push(m);
+        if (!maxExpByM[ym] || amt > Number(maxExpByM[ym].amount)) maxExpByM[ym] = m;
+      }
       rawMovPts.push({ ts: m.timestamp, val: Number(curBal.toFixed(2)), id: m.id });
+    }
+    if (m.timestamp >= start) {
+      if (m.type === "income") { pInc += amt; periodIncMovs.push(m); }
+      else { pExp += amt; periodExpMovs.push(m); }
     } else if (m.timestamp >= prevStart && m.timestamp <= prevEnd && m.type === "expense") prevExp += amt;
   });
 
   let eqPts = []; lastMarkers = [];
   if (hourly) {
-    const pts = [{ ts: start, val: Number(startBal.toFixed(2)), id: null }, ...rawMovPts, { ts: Date.now(), val: Number(curBal.toFixed(2)), id: null }].sort((a, b) => a.ts - b.ts);
-    let prevT = 0, maxIncT = 0, maxExpT = 0;
+    const pts = [{ ts: historyStart, val: Number(histStartBal.toFixed(2)), id: null }, ...rawMovPts, { ts: Date.now(), val: Number(curBal.toFixed(2)), id: null }];
+    let curM = new Date(earliestRef.getFullYear(), earliestRef.getMonth() + 1, 1, 0, 0, 0);
+    const nowMs = Date.now();
+    while (curM.getTime() <= nowMs) {
+      const ms = curM.getTime();
+      if (!pts.some(p => Math.abs(p.ts - ms) < 1000)) {
+        let balAtMs = histStartBal;
+        for (const m of sorted) { if (m.timestamp >= historyStart && m.timestamp < ms) balAtMs += (m.type === "income" ? Number(m.amount) : -Number(m.amount)); else if (m.timestamp >= ms) break; }
+        pts.push({ ts: ms, val: Number(balAtMs.toFixed(2)), id: null });
+      }
+      curM = new Date(curM.getFullYear(), curM.getMonth() + 1, 1, 0, 0, 0);
+    }
+    pts.sort((a, b) => a.ts - b.ts);
+    const incIds = new Map(Object.values(maxIncByM).map(m => [m.id, m]));
+    const expIds = new Map(Object.values(maxExpByM).map(m => [m.id, m]));
+    let prevT = 0;
     eqPts = pts.map(p => {
       let t = Math.floor(p.ts / 1000); if (t <= prevT) t = prevT + 1; prevT = t;
-      if (maxIncMov && p.id === maxIncMov.id) maxIncT = t; if (maxExpMov && p.id === maxIncMov.id) maxExpT = t;
+      if (p.id && incIds.has(p.id)) lastMarkers.push({ time: t, position: "aboveBar", color: "#10B981", shape: "arrowUp", text: `+${fmtS(incIds.get(p.id).amount)}` });
+      if (p.id && expIds.has(p.id)) lastMarkers.push({ time: t, position: "belowBar", color: "#F23645", shape: "arrowDown", text: `-${fmtS(expIds.get(p.id).amount)}` });
       return { time: t, value: p.val };
     });
-    if (maxIncMov && maxIncT) lastMarkers.push({ time: maxIncT, position: "aboveBar", color: "#10B981", shape: "arrowUp", text: `+${fmtS(maxIncMov.amount)}` });
-    if (maxExpMov && maxExpT) lastMarkers.push({ time: maxExpT, position: "belowBar", color: "#F23645", shape: "arrowDown", text: `-${fmtS(maxExpMov.amount)}` });
     lastMarkers.sort((a, b) => a.time - b.time);
   } else {
-    let run = startBal; const curD = new Date(start), endToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59).getTime();
-    while (curD.getTime() <= endToday) { const dk = dayKey(curD.getTime()); run += (dailyDelta[dk] || 0); eqPts.push({ time: dk, value: Number(run.toFixed(2)) }); curD.setDate(curD.getDate() + 1); }
+    let run = histStartBal; const curD = new Date(historyStart), endToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59).getTime();
+    while (curD.getTime() <= endToday) { const dk = dayKey(curD.getTime()); run += (dailyDeltaAll[dk] || 0); eqPts.push({ time: dk, value: Number(run.toFixed(2)) }); curD.setDate(curD.getDate() + 1); }
     if (!eqPts.length) eqPts.push({ time: dayKey(Date.now()), value: Number(curBal.toFixed(2)) });
-    if (maxIncMov) lastMarkers.push({ time: dayKey(maxIncMov.timestamp), position: "aboveBar", color: "#10B981", shape: "arrowUp", text: `+${fmtS(maxIncMov.amount)}` });
-    if (maxExpMov) lastMarkers.push({ time: dayKey(maxExpMov.timestamp), position: "belowBar", color: "#F23645", shape: "arrowDown", text: `-${fmtS(maxExpMov.amount)}` });
+    Object.values(maxIncByM).forEach(m => lastMarkers.push({ time: dayKey(m.timestamp), position: "aboveBar", color: "#10B981", shape: "arrowUp", text: `+${fmtS(m.amount)}` }));
+    Object.values(maxExpByM).forEach(m => lastMarkers.push({ time: dayKey(m.timestamp), position: "belowBar", color: "#F23645", shape: "arrowDown", text: `-${fmtS(m.amount)}` }));
     lastMarkers.sort((a, b) => a.time.localeCompare(b.time));
   }
   eqPts = colorizeCapitalPoints(eqPts);
@@ -298,7 +416,7 @@ export function renderChartsTab(state) {
   $("btn-toggle-proj").classList.toggle("active", state.showProjection);
   const projData = computeMonthProjection(state, curBal);
   const { projPts, monthEndBal, projectedEndBal, projEndStr, monthEndStr, allEvents, dailyDelta: pDelta, projLblMap } = projData;
-  lastMonthEndStr = monthEndStr;
+  lastMonthEndStr = monthEndStr; lastProjEndStr = projEndStr;
   Object.entries(projLblMap).forEach(([dk, lbls]) => { if (!dailyInfoMap[dk]) dailyInfoMap[dk] = { inc: 0, exp: 0, count: 0, projLabels: [] }; dailyInfoMap[dk].projLabels = lbls; });
 
   const showProjActive = state.showProjection && allEvents.length > 0;
@@ -327,26 +445,29 @@ export function renderChartsTab(state) {
 
   lastMaPts = [];
   if (state.maEnabled) {
-    const { maMap, dailyPts } = buildDailyMaMap(sorted, state, start, projPts, showProjActive, state.maDays || 7);
+    const { maMap, dailyPts } = buildDailyMaMap(sorted, state, historyStart, projPts, showProjActive, state.maDays || 7);
     if (hourly) {
       const seen = new Set();
       [...eqPts, ...(lastProjPts.slice(1))].forEach(p => { if (seen.has(p.time)) return; seen.add(p.time); const dk = dayKey(p.time * 1000); if (maMap[dk] !== undefined) lastMaPts.push({ time: p.time, value: maMap[dk] }); });
     } else lastMaPts = dailyPts;
   }
 
+  lastMonthTimes = getMonthBoundaryTimes([...eqPts, ...(lastProjPts.slice(1))], hourly);
+
   if (mainSeries) {
     const lastSt = eqPts.length ? eqPts[eqPts.length - 1] : CAP_COLORS.flat;
     mainSeries.applyOptions({ lineColor: lastSt.lineColor, topColor: lastSt.topColor, bottomColor: lastSt.bottomColor });
     if (slLine) { mainSeries.removePriceLine(slLine); slLine = null; }
     if (currentHorizon !== null) slLine = mainSeries.createPriceLine({ price: currentHorizon, color: "#f23645", lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: `LÍMITE ${fmtS(currentHorizon)}` });
+    mainMonthPrim?.setTimes(lastMonthTimes);
     mainSeries.setData(eqPts); mainSeries.setMarkers(lastMarkers);
     if (projSeries) { projSeries.setData(lastProjPts); projSeries.setMarkers(lastProjMarkers); }
     if (maSeries) { maSeries.applyOptions({ title: `MA ${state.maDays||7}d` }); maSeries.setData(lastMaPts); }
     applyPipGrid(mainChart, mainSeries, mainPL, eqPts, state.pipStep, currentHorizon, projBounds);
-    fitMainView(mainChart, state.chartTf, start, showProjActive, hourly, monthEndStr);
+    fitMainView(mainChart, state.chartTf, start, showProjActive, hourly, monthEndStr, lastEarliestStr, projEndStr);
   }
 
-  lastTrendSeries = [];
+  lastTrendSeries = []; lastTrendMonthTimes = [];
   if (trendChart && $("tv-trend-chart").clientWidth && typeof LightweightCharts !== "undefined") {
     $("tv-trend-chart").innerHTML = "";
     trendChart = LightweightCharts.createChart($("tv-trend-chart"), baseOpts($("tv-trend-chart").clientWidth, 190, false, dailyInfoMap, false));
@@ -361,23 +482,38 @@ export function renderChartsTab(state) {
       b.onclick = () => { act ? state.activeTrendFilters.delete(item.id) : state.activeTrendFilters.add(item.id); renderChartsTab(state); };
       cw.appendChild(b);
     });
-    const days = [], cur = new Date(start);
-    while (cur.getTime() <= Date.now()) { days.push(dayKey(cur.getTime())); cur.setDate(cur.getDate() + 1); }
+    const days = [], cur = new Date(historyStart), endToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59).getTime();
+    while (cur.getTime() <= endToday) { days.push(dayKey(cur.getTime())); cur.setDate(cur.getDate() + 1); }
     if (!days.length) days.push(dayKey(Date.now()));
+    lastTrendMonthTimes = days.filter(d => d.endsWith("-01"));
+
+    let firstTrendSeries = null;
     items.filter(i => state.activeTrendFilters.has(i.id)).forEach(item => {
       const s = trendChart.addLineSeries({ color: item.color, lineWidth: 2, title: item.name, lastValueVisible: true, priceLineVisible: false });
-      let runT = 0, dt = {};
-      periodExpMovs.forEach(m => { const c = state.categories.find(x => x.id === m.catId); if (state.trendMode === "groups" ? (c && c.group === item.id) : (m.catId === item.id)) dt[dayKey(m.timestamp)] = (dt[dayKey(m.timestamp)] || 0) + Number(m.amount); });
-      const pts = days.map(d => { runT += (dt[d] || 0); return { time: d, value: Number(runT.toFixed(2)) }; });
+      if (!firstTrendSeries) firstTrendSeries = s;
+      let runT = 0, curYm = ""; const dt = {};
+      allExpMovs.forEach(m => { const c = state.categories.find(x => x.id === m.catId); if (state.trendMode === "groups" ? (c && c.group === item.id) : (m.catId === item.id)) dt[dayKey(m.timestamp)] = (dt[dayKey(m.timestamp)] || 0) + Number(m.amount); });
+      const pts = days.map(d => {
+        const ym = d.slice(0, 7);
+        if (ym !== curYm) { curYm = ym; runT = 0; }
+        runT += (dt[d] || 0);
+        return { time: d, value: Number(runT.toFixed(2)) };
+      });
       s.setData(pts); lastTrendSeries.push({ name: item.name, color: item.color, data: pts });
     });
-    trendChart.timeScale().fitContent();
+    if (firstTrendSeries) {
+      trendMonthPrim = new MonthBreaksPrimitive(trendChart);
+      firstTrendSeries.attachPrimitive(trendMonthPrim);
+      trendMonthPrim.setTimes(lastTrendMonthTimes);
+    }
+    setSafeDailyRange(trendChart, dayKey(start), dayKey(Date.now()), lastEarliestStr);
   }
   renderCapitalReport({ state, start, startBal, curBal, mStartBal, pInc, pExp, prevExp, label, prevLabel, periodExpMovs, periodIncMovs, horizon: currentHorizon, projData, pendBills });
 }
 
 export function openFullscreenChart(mode, state) {
   const hourly = mode === "main" && Boolean(state.hourlyMode);
+  const startMs = lastStartMs || getPeriodRanges("month", 0).start;
   $("modal-fs-chart").classList.remove("hidden");
   $("fs-chart-title").textContent = mode === "main" ? `📈 Capital${hourly?" (Horas)":""}` : "📉 Tendencias";
   $("fs-date-lbl").textContent = "Desliza o toca un día"; $("fs-val-lbl").textContent = "--";
@@ -391,6 +527,9 @@ export function openFullscreenChart(mode, state) {
         lineColor: lastSt.lineColor, topColor: lastSt.topColor, bottomColor: lastSt.bottomColor, lineWidth: 3, title: "Capital", lastValueVisible: true,
         autoscaleInfoProvider: orig => { const r = orig(); if (r) { if (currentHorizon !== null) { r.priceRange.minValue = Math.min(r.priceRange.minValue, currentHorizon - 50); r.priceRange.maxValue = Math.max(r.priceRange.maxValue, currentHorizon + 50); } if (projBounds) { r.priceRange.minValue = Math.min(r.priceRange.minValue, projBounds.min - 40); r.priceRange.maxValue = Math.max(r.priceRange.maxValue, projBounds.max + 40); } } return r; }
       });
+      const fsPrim = new MonthBreaksPrimitive(fsChart);
+      mainS.attachPrimitive(fsPrim);
+      fsPrim.setTimes(lastMonthTimes);
       if (currentHorizon !== null) mainS.createPriceLine({ price: currentHorizon, color: "#f23645", lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title: "LÍMITE" });
       mainS.setData(lastEqPts); mainS.setMarkers(lastMarkers);
       if (lastProjPts.length) { projS = fsChart.addLineSeries({ color: "#f59e0b", lineWidth: 2, lineStyle: 2, title: "Proyección", lastValueVisible: true }); projS.setData(lastProjPts); projS.setMarkers(lastProjMarkers); }
@@ -402,13 +541,35 @@ export function openFullscreenChart(mode, state) {
         $("fs-val-lbl").textContent = v ? fmtS(v.value) : "--";
       });
       fsChart.subscribeClick(p => { if (p.time && onDayTapCb) onDayTapCb(toDayKeyFromChart(p.time)); });
-      fitMainView(fsChart, state.chartTf, getPeriodRanges("month", 0).start, lastProjPts.length > 0, hourly, lastMonthEndStr);
+      fitMainView(fsChart, state.chartTf, startMs, lastProjPts.length > 0, hourly, lastMonthEndStr, lastEarliestStr, lastProjEndStr);
     } else {
-      lastTrendSeries.forEach(item => fsChart.addLineSeries({ color: item.color, lineWidth: 2, title: item.name, lastValueVisible: true }).setData(item.data));
-      fsChart.timeScale().fitContent();
+      let firstFsTrend = null;
+      lastTrendSeries.forEach(item => {
+        const s = fsChart.addLineSeries({ color: item.color, lineWidth: 2, title: item.name, lastValueVisible: true });
+        if (!firstFsTrend) firstFsTrend = s;
+        s.setData(item.data);
+      });
+      if (firstFsTrend) {
+        const fsTrendPrim = new MonthBreaksPrimitive(fsChart);
+        firstFsTrend.attachPrimitive(fsTrendPrim);
+        fsTrendPrim.setTimes(lastTrendMonthTimes);
+      }
+      setSafeDailyRange(fsChart, dayKey(startMs), dayKey(Date.now()), lastEarliestStr);
     }
     document.querySelectorAll("[data-fsz]").forEach(b => {
-      b.onclick = () => { document.querySelectorAll("[data-fsz]").forEach(x => x.classList.toggle("active", x.dataset.fsz === b.dataset.fsz)); applyChartRange(fsChart, b.dataset.fsz, getPeriodRanges("month", 0).start, lastProjPts.length > 0, hourly); };
+      b.onclick = () => {
+        document.querySelectorAll("[data-fsz]").forEach(x => x.classList.toggle("active", x.dataset.fsz === b.dataset.fsz));
+        const z = b.dataset.fsz;
+        if (mode === "main") {
+          if (z === "days") fitMainView(fsChart, "days", startMs, lastProjPts.length > 0, hourly, lastMonthEndStr, lastEarliestStr, lastProjEndStr);
+          else if (z === "real") fitMainView(fsChart, "month", startMs, false, hourly, lastMonthEndStr, lastEarliestStr, lastProjEndStr);
+          else fitMainView(fsChart, "month", startMs, lastProjPts.length > 0, hourly, lastMonthEndStr, lastEarliestStr, lastProjEndStr);
+        } else {
+          if (z === "days") setSafeDailyRange(fsChart, dayKey(Date.now() - 6 * 86400000), dayKey(Date.now()), lastEarliestStr);
+          else if (z === "real") setSafeDailyRange(fsChart, dayKey(startMs), dayKey(Date.now()), lastEarliestStr);
+          else fsChart.timeScale().fitContent();
+        }
+      };
     });
   });
 }
